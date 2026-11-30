@@ -12,6 +12,7 @@ void uiAuditAfterFrame(void);
 #include "sdkconfig.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 #include "esp_task_wdt.h"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
@@ -34,6 +35,7 @@ void uiAuditAfterFrame(void);
 #include "esp_timer.h"           // 主要头文件
 #include "soc/rtc.h"            // RTC相关
 #include "driver/rtc_cntl.h"    // RTC控制
+#include "PAGE/HOME/home.h"
 #include "PAGE/pageDraw.h"    // RTC控制
 
 
@@ -82,32 +84,91 @@ void OneSecFunction(void *arg){
 }
 
 TaskHandle_t spiTaskHandle = NULL;
-static TaskHandle_t renderTaskHandle = NULL;
-static volatile uint8_t lcd_send_active;
+static SemaphoreHandle_t lcd_buffer_available;
+// Published before giving lcd_buffer_available; read only while holding it.
+static uint32_t lcd_last_send_us;
+
+static void waitForFrameDeadline(TickType_t *next, TickType_t period){
+    if((TickType_t)(xTaskGetTickCount() - *next) >= period){
+        // Drop expired deadlines instead of rendering a burst of stale frames.
+        vTaskDelay(1);
+        *next = xTaskGetTickCount();
+    }else{
+        vTaskDelayUntil(next, period);
+    }
+}
+
+typedef struct {
+    int64_t started;
+    uint64_t render, prepare, wait, send, forest_render;
+    uint32_t frames, forest_frames, max_render, late;
+} FrameTiming;
+
+static void recordFrameTiming(FrameTiming *timing, int64_t started, int64_t rendered,
+                              int64_t acquired, int64_t prepared, uint8_t forest,
+                              uint32_t send_us, uint8_t late){
+    uint32_t render_us = rendered - started;
+    // Measure completed-frame intervals, excluding the startup partial interval.
+    if(!timing->started){ timing->started = prepared; return; }
+    ++timing->frames;
+    timing->render += render_us;
+    timing->prepare += prepared - acquired;
+    timing->wait += acquired - rendered;
+    timing->send += send_us;
+    timing->late += late;
+    if(render_us > timing->max_render) timing->max_render = render_us;
+    if(forest){ ++timing->forest_frames; timing->forest_render += render_us; }
+    uint64_t elapsed = prepared - timing->started;
+    if(elapsed < 5000000) return;
+    uint32_t rate = (uint64_t)timing->frames * 10000000 / elapsed;
+    printf("[travel_perf] page=%u fps=%lu.%lu render_us=%lu max_render_us=%lu "
+           "prepare_us=%lu spi_wait_us=%lu send_us=%lu forest_frames=%lu "
+           "forest_render_us=%lu late_frames=%lu\n", pageNow,
+           (unsigned long)(rate / 10), (unsigned long)(rate % 10),
+           (unsigned long)(timing->render / timing->frames),
+           (unsigned long)timing->max_render,
+           (unsigned long)(timing->prepare / timing->frames),
+           (unsigned long)(timing->wait / timing->frames),
+           (unsigned long)(timing->send / timing->frames),
+           (unsigned long)timing->forest_frames,
+           (unsigned long)(timing->forest_frames ? timing->forest_render / timing->forest_frames : 0),
+           (unsigned long)timing->late);
+    *timing = (FrameTiming){.started = prepared};
+}
 
 void rendLcd(void *arg){
+    const TickType_t period = pdMS_TO_TICKS(1000 / fps);
+    TickType_t next = xTaskGetTickCount();
+    FrameTiming timing = {0};
     while(1){
-        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        int64_t started = esp_timer_get_time();
 #ifdef GVIEW_UI_AUDIT
         uiAuditBeforeFrame();
 #else
         keyCheckC();
 #endif
+        uint8_t forest = homeForestVisible();
         update();
         wifiProcessSavedConnection();
         drawPageReturnHint();
-        // The LCD task reads the prepared image, so GVIEW can draw the next
-        // frame while the previous image is being sent.
-        while(lcd_send_active) vTaskDelay(1);
+        int64_t rendered = esp_timer_get_time();
+        // Rendering uses picCache while SPI owns its separate prepared image.
+        // Only replace that image after the LCD task has finished reading it.
+        if(xSemaphoreTake(lcd_buffer_available, portMAX_DELAY) != pdTRUE) abort();
+        int64_t acquired = esp_timer_get_time();
+        uint32_t send_us = lcd_last_send_us;
         LCD_SetSkipUnchanged(pageNow != PAGE_HOME && pageNow != PAGE_GARDEN &&
                              pageNow != PAGE_SHOP && pageNow != PAGE_GARDENSHOP);
         LCD_PrepareFrame(rendSX, rendSY, rendEX, rendEY);
 #ifdef GVIEW_UI_AUDIT
         uiAuditAfterFrame();
 #endif
-        lcd_send_active = 1;
+        int64_t prepared = esp_timer_get_time();
         xTaskNotifyGive(spiTaskHandle);
         FrameRateTemp ++;
+        recordFrameTiming(&timing, started, rendered, acquired, prepared, forest,
+                          send_us, (TickType_t)(xTaskGetTickCount() - next) > period);
+        waitForFrameDeadline(&next, period);
     }
 }
 
@@ -115,10 +176,10 @@ void rendLcd(void *arg){
 void SceneTask(void *arg){
     while(1){
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        if(lcd_send_active){
-            LCD_SendPrepared();
-            lcd_send_active = 0;
-        }
+        int64_t started = esp_timer_get_time();
+        LCD_SendPrepared();
+        lcd_last_send_us = esp_timer_get_time() - started;
+        xSemaphoreGive(lcd_buffer_available);
     }
 }
 
@@ -150,12 +211,13 @@ void app_main(void)
     gviewSetNativeIconHooks(NULL,NULL);
 
     rtcInit();
-    xTaskCreate(SceneTask,"SPCT",4096,NULL,5,&spiTaskHandle);
+    lcd_buffer_available = xSemaphoreCreateBinary();
+    if(!lcd_buffer_available) abort();
+    if(xTaskCreate(SceneTask,"SPCT",4096,NULL,5,&spiTaskHandle) != pdPASS) abort();
     renderHomeInit();
     // renderWifihomeInit();
     rendWin(0,0,winW,winH,BGColor);
     LCD_PrepareFrame(rendSX, rendSY, rendEX, rendEY);
-    lcd_send_active = 1;
     xTaskNotifyGive(spiTaskHandle);
     //-----背光pwm控制------
     backLightInit();
@@ -176,13 +238,9 @@ void app_main(void)
     xTaskCreate(soundTask,"SDCT",4096,NULL,5,NULL);
     // xTaskCreate(GXTHC3Task,"GXCT",2048,NULL,5,NULL);//温湿度
     xTaskCreate(OneSecFunction,"OSCT",8192,NULL,5,NULL);
-    xTaskCreate(rendLcd,"REDT",4096,NULL,6,&renderTaskHandle);
 
     wifi_Init();
+    if(xTaskCreate(rendLcd,"REDT",4096,NULL,6,NULL) != pdPASS) abort();
 
-    const TickType_t frameDelay = pdMS_TO_TICKS(1000 / fps);
-    while(1){
-        xTaskNotifyGive(renderTaskHandle);
-        vTaskDelay(frameDelay);
-    }
+    // The render task owns its absolute frame clock; app_main can return.
 }

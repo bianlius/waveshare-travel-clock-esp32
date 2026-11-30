@@ -1612,11 +1612,95 @@ static RENDER_HOT void render_4bit_image(DisplayObject* disObj,int16_t mcx,int16
 
 
 
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+// Forest silhouettes share geometry while their color changes with the time.
+// Cache opaque runs, rather than decoding the same packed mask for each layer.
+typedef struct { uint16_t x, length; } Fast1Span;
+typedef struct {
+    const uint8_t *source;
+    uint32_t frame_offset;
+    uint16_t width, height;
+    uint32_t *rows;
+    Fast1Span *spans;
+} Fast1Cache;
+static Fast1Cache fast1_cache;
+#define FAST1_CACHE_BUDGET 8192
+
+void gviewPrepareFast1BitSprite(const DisplayObject *sprite){
+    if(stripRows || fast1_cache.source || !sprite || !sprite->p ||
+       sprite->picType != 1 || sprite->p[1] != 1 || sprite->ac) return;
+    const uint16_t width = sprite->width, height = sprite->height;
+    const uint8_t *packed = sprite->p + sprite->frameOffset;
+    uint32_t count = 0;
+    for(uint16_t y=0; y<height; ++y){
+        uint8_t previous = 0;
+        for(uint16_t x=0; x<width; ++x){
+            uint32_t bit = (uint32_t)y * width + x;
+            uint8_t opaque = (packed[bit >> 3] >> (bit & 7)) & 1;
+            count += opaque && !previous;
+            previous = opaque;
+        }
+    }
+    size_t row_bytes = (size_t)(height + 1) * sizeof(uint32_t);
+    size_t span_bytes = (size_t)(count ? count : 1) * sizeof(Fast1Span);
+    if(row_bytes + span_bytes > FAST1_CACHE_BUDGET) return;
+    uint32_t *rows = malloc(row_bytes);
+    Fast1Span *spans = malloc(span_bytes);
+    if(!rows || !spans){ free(rows); free(spans); return; }
+    uint32_t index = 0;
+    for(uint16_t y=0; y<height; ++y){
+        rows[y] = index;
+        uint16_t x = 0;
+        while(x < width){
+            uint32_t bit = (uint32_t)y * width + x;
+            if(!((packed[bit >> 3] >> (bit & 7)) & 1)){ ++x; continue; }
+            uint16_t left = x;
+            do { ++x; bit++; }
+            while(x < width && ((packed[bit >> 3] >> (bit & 7)) & 1));
+            spans[index++] = (Fast1Span){ left, (uint16_t)(x - left) };
+        }
+    }
+    rows[height] = index;
+    fast1_cache = (Fast1Cache){sprite->p, sprite->frameOffset, width, height, rows, spans};
+}
+
+static RENDER_HOT uint8_t render_fast1_image(DisplayObject *sprite, int16_t mcx,
+                                             int16_t mcy, uint8_t layer){
+    const Fast1Cache *cache = &fast1_cache;
+    if(!cache->source || cache->source != sprite->p || sprite->alpha != 15 ||
+       (sprite->dir & 0x0f) || cache->frame_offset != sprite->frameOffset ||
+       cache->width != sprite->width || cache->height != sprite->height) return 0;
+    const int16_t origin_x = mcx + sprite->x, origin_y = mcy + sprite->y;
+    const ClipRect clip = calculate_clip_rect(origin_x, origin_y, sprite->width, sprite->height, layer);
+    if(!clip.valid) return 1;
+    const int16_t source_left = clip.left - origin_x, source_right = clip.right - origin_x;
+    const uint16_t color = (sprite->color >> 8) | (sprite->color << 8);
+    for(int16_t y=clip.top; y<clip.bottom; ++y){
+        uint16_t source_y = y - origin_y;
+        uint16_t *row = &picCache[(y-rendSY)*rendW + clip.left-rendSX];
+        for(uint32_t i=cache->rows[source_y]; i<cache->rows[source_y+1]; ++i){
+            const Fast1Span span = cache->spans[i];
+            int16_t left = span.x > source_left ? span.x : source_left;
+            const int16_t right = span.x + span.length < source_right ? span.x + span.length : source_right;
+            for(; left<right; ++left) row[left-source_left] = color;
+        }
+    }
+    return 1;
+}
+
+#else
+void gviewPrepareFast1BitSprite(const DisplayObject *sprite){ (void)sprite; }
+#endif
+
 static RENDER_HOT void render_1bit_image(DisplayObject* disObj,int16_t mcx,int16_t mcy,uint8_t mcNum)
 {
     if(!disObj->visible||disObj->alpha==0)
         return;
 
+
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+    if(render_fast1_image(disObj, mcx, mcy, mcNum)) return;
+#endif
 
     ClipRect clip=calculate_clip_rect(
         mcx+disObj->x,

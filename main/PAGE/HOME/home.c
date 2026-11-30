@@ -274,6 +274,13 @@ void changeTreeColor(void){
     Tween((short *)&senlinb2a->color,1,(short)treeColorB[DayTime],0,fs_EaseColor);
     Tween((short *)&senlinb2b->color,1,(short)treeColorB[DayTime],0,fs_EaseColor);
 }
+uint8_t homeForestVisible(void){
+    // Page changes invalidate the old scene objects.
+    return pageNow == PAGE_HOME && treef0 &&
+        (treef0->visible || treef1->visible || treef2->visible || treef3->visible ||
+         senlinb1a->visible || senlinb1b->visible || senlinb2a->visible || senlinb2b->visible);
+}
+
 void startSenlinBgMovie(void){
     SenlinBgMovieHd = 1;
 
@@ -1274,6 +1281,7 @@ void renderHomeInit(void){
     addChild(1,treef2);
     treef3 = newPic(&WS_FOREST_TREE3,320,WS_HOME_GROUND_OFFSET-WS_FOREST_TREE123_TOP_SHIFT);
     addChild(1,treef3);
+    gviewPrepareFast1BitSprite(senlinb1a);
     gviewPrepareFast4BitSprite(treef0);
     gviewPrepareFast4BitSprite(treef1);
     gviewPrepareFast4BitSprite(treef2);

@@ -18,6 +18,7 @@ void mainViewOpenShop(void);
 void mainViewOpenGarden(void);
 void mainViewBindKeys(void (*previous)(void),void (*next)(void));
 
+uint8_t homeForestVisible(void);
 void checkDayTime(void);
 void refreshWeatherDisplay(void);
 void changeSceneColor(void);

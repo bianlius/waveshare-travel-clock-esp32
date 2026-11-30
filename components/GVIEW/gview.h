@@ -264,6 +264,9 @@ void setKeyFun(KeyName keyNum,void (*keyFunTemp)(void));//按键冒泡
 //基本图像
 DisplayObject* newEmpty(short x,short y);//空对象,用于加载子对象
 DisplayObject* newPic(const void *p,short x,short y);
+// Optional bounded geometry cache for an immutable, single-frame 1-bit sprite.
+// Full-frame targets only; strip rendering retains its existing memory budget.
+void gviewPrepareFast1BitSprite(const DisplayObject *sprite);
 // Predecode a static 4-bit sprite for faster opaque span rendering.
 void gviewPrepareFast4BitSprite(const DisplayObject *sprite);
 //新建图像
