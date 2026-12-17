@@ -1,4 +1,4 @@
-"""Check the LCD/touch inverse transform and IMU orientation decisions."""
+"""Check LCD/touch transforms, prism horizontal mirroring and IMU decisions."""
 
 from pathlib import Path
 import subprocess
@@ -38,7 +38,7 @@ harness = r'''
 #define LCD_W 240
 #define LCD_H 240
 #include <stdbool.h>
-#define LCD_PRISM_VERTICAL 4
+#define LCD_PRISM_HORIZONTAL 4
 static atomic_bool lcd_prism;
 static atomic_uchar lcd_rotation;
 __PRODUCTION__
@@ -59,9 +59,9 @@ int main(void){
     LCD_SetPrismMode(true);
     for(int r=0;r<4;++r){
         LCD_SetRotation(r);
-        assert(LCD_GetDisplayTransform()==LCD_PRISM_VERTICAL);
+        assert(LCD_GetDisplayTransform()==LCD_PRISM_HORIZONTAL);
         for(int y=0;y<240;++y) for(int x=0;x<240;++x){
-            int px=x, py=239-y;
+            int px=239-x, py=y;
             LCD_MapTouchToLogical(&px,&py);
             assert(px==x && py==y);
         }
@@ -113,7 +113,7 @@ frame_harness = r'''
 #define LCD_H 240
 typedef struct { uint16_t left, top, width, height; } LCDViewport;
 #include <stdbool.h>
-#define LCD_PRISM_VERTICAL 4
+#define LCD_PRISM_HORIZONTAL 4
 static atomic_bool lcd_prism;
 static atomic_uchar lcd_rotation;
 static uint8_t *lcd_prepared_frame;
@@ -150,7 +150,7 @@ int main(void){
     icon_mask[(40*240+30)>>3] |= 1u<<((40*240+30)&7);
     icon_rows[40]=1;
     for(int rotation=0;rotation<5;++rotation){
-        LCD_SetPrismMode(rotation==LCD_PRISM_VERTICAL);
+        LCD_SetPrismMode(rotation==LCD_PRISM_HORIZONTAL);
         LCD_SetRotation(rotation);
         LCD_PrepareFrame(0,0,320,240);
         assert(prepared_rotation==rotation);
@@ -161,7 +161,7 @@ int main(void){
             if(rotation==1){ lx=py; ly=239-px; }
             if(rotation==2){ lx=239-px; ly=239-py; }
             if(rotation==3){ lx=239-py; ly=px; }
-            if(rotation==LCD_PRISM_VERTICAL) ly=239-py;
+            if(rotation==LCD_PRISM_HORIZONTAL) lx=239-px;
             // GRAM is sent unrotated; MADCTL performs the physical mapping.
             const size_t index=(ly*240+lx)*2;
             if(lx==10 && ly==20){
@@ -192,7 +192,7 @@ int main(void){
     native_overlay_page=&overlay_page;
     native_overlay_active_page=overlay_page;
     for(int rotation=0;rotation<5;++rotation){
-        LCD_SetPrismMode(rotation==LCD_PRISM_VERTICAL);
+        LCD_SetPrismMode(rotation==LCD_PRISM_HORIZONTAL);
         LCD_SetRotation(rotation);
         LCD_PrepareFrame(60,30,200,100);
         assert(prepared_rotation==rotation);
@@ -203,6 +203,7 @@ int main(void){
             if(rotation==1){ px=239-ly; py=lx; }
             if(rotation==2){ px=239-lx; py=239-ly; }
             if(rotation==3){ px=ly; py=239-lx; }
+            if(rotation==LCD_PRISM_HORIZONTAL) px=239-lx;
             assert(px>=0 && px<240 && py>=0 && py<240);
             const size_t index=(size_t)(ly-prepared_y0)*prepared_row_bytes+
                                (lx-prepared_x0)*2;
@@ -287,7 +288,7 @@ int main(void){
         assert(address[1]==20+lcd_y_offset[rotation]);
         assert(address[2]==11+lcd_x_offset[rotation]);
         assert(address[3]==21+lcd_y_offset[rotation]);
-        if(rotation==4) assert(madctl==0x80 && address[0]==10 && address[1]==100);
+        if(rotation==4) assert(madctl==0x40 && address[0]==10 && address[1]==20);
         assert(sends==rotation);
     }
     prepared_rotation=0;
@@ -303,6 +304,102 @@ with tempfile.TemporaryDirectory(prefix="gview-panel-rotation-") as folder:
     source.write_text(panel_harness.replace("__PANEL_CONFIG__", panel_config)
                     .replace("__SEND_PRODUCTION__",
                              function(lcd, "void LCD_SendPrepared(void){")))
+    subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                    "-fsanitize=address,undefined", str(source), "-o", str(binary)],
+                   check=True)
+    subprocess.run([str(binary)], check=True)
+
+
+desktop = (root / "ports/desktop/simulator.c").read_text()
+desktop_production = "\n".join(function(desktop, signature) for signature in (
+    "static uint32_t rgba(",
+    "void LCD_SetPrismMode(",
+    "static int panel_x(",
+    "const uint32_t *desktop_pixels(",
+    "void desktop_key(",
+    "void desktop_touch(",
+))
+desktop_harness = r'''
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#define DESKTOP_WIDTH 240
+#define DESKTOP_HEIGHT 240
+#define WS_UI_HEADER_HEIGHT 24
+#define WS_UI_KEY_WIDTH 80
+enum { PAGE_HOME, PAGE_WEATHER, PAGE_CALENDAR, PAGE_WIFI_PW, PAGE_OTHER };
+enum { KMU1=10, KMU3=11, BLACK=0, BLUE=0x14df, GRAY=0x8410 };
+typedef struct { int left, top, width, height; } LCDViewport;
+static bool prism_mode;
+static uint32_t pixels[240*240], normal[240*240];
+static uint16_t picCache[240*240], BGColor;
+static int rendSX=40, rendSY, rendW=240, rendH=240;
+static uint8_t ink[240*240], overlay[(240*240+3)/4], active_page=1;
+static const uint8_t *extra_ink=overlay, *extra_page=&active_page;
+static uint8_t extra_page_id=1;
+static uint16_t palette[2]={0,0xffff};
+static int backHomeTime, pageNow, softKeyHeaderVisible=1, key=-1, action=-1;
+static bool keyHeld;
+static int gesture[4];
+static LCDViewport LCD_GetViewport(void){ return (LCDViewport){40,0,240,240}; }
+static const uint8_t *LCD_NativeTextPixels(void){ return ink; }
+static const uint16_t *LCD_NativeTextPalette(void){ return palette; }
+static void appInputDispatch(int button,bool held){ key=button; keyHeld=held; }
+static void doKeyFun(int value){ action=value; }
+static void inputPageGesture(int x,int y,int end_x,int end_y){
+    gesture[0]=x; gesture[1]=y; gesture[2]=end_x; gesture[3]=end_y;
+}
+__PRODUCTION__
+int main(void){
+    for(int y=0;y<240;++y) for(int x=0;x<240;++x)
+        picCache[y*240+x]=(x<<8)|y;
+    ink[20*240+10]=1;
+    const int overlay_pixel=60*240+50;
+    overlay[overlay_pixel/4]|=2u<<((overlay_pixel%4)*2);
+    memcpy(normal,desktop_pixels(),sizeof(normal));
+    LCD_SetPrismMode(true);
+    const uint32_t *mirrored=desktop_pixels();
+    for(int y=0;y<240;++y) for(int x=0;x<240;++x)
+        assert(mirrored[y*240+239-x]==normal[y*240+x]);
+    for(int button=0;button<3;++button) for(int held=0;held<2;++held){
+        desktop_key(button,held);
+        assert(key==2-button && keyHeld==(held!=0));
+    }
+    pageNow=PAGE_OTHER;
+    for(int x=0;x<240;++x){
+        key=-1;
+        desktop_touch(x,10,x,10);
+        assert(key==(239-x)/80 && !keyHeld);
+        key=-1;
+        desktop_touch(x,239,x,239);
+        assert(key==-1);
+    }
+    pageNow=PAGE_HOME;
+    desktop_touch(200,100,20,100); assert(action==KMU3);
+    desktop_touch(20,100,200,100); assert(action==KMU1);
+    pageNow=PAGE_WIFI_PW;
+    desktop_touch(3,17,200,90);
+    assert(gesture[0]==236 && gesture[1]==17);
+    assert(gesture[2]==39 && gesture[3]==90);
+    LCD_SetPrismMode(false);
+    assert(!memcmp(normal,desktop_pixels(),sizeof(normal)));
+    for(int button=0;button<3;++button) for(int held=0;held<2;++held){
+        desktop_key(button,held);
+        assert(key==button && keyHeld==(held!=0));
+    }
+    desktop_touch(3,17,200,90);
+    assert(gesture[0]==3 && gesture[1]==17);
+    assert(gesture[2]==200 && gesture[3]==90);
+    return 0;
+}
+'''
+
+with tempfile.TemporaryDirectory(prefix="gview-desktop-prism-") as folder:
+    source = Path(folder) / "desktop.c"
+    binary = Path(folder) / "desktop"
+    source.write_text(desktop_harness.replace("__PRODUCTION__", desktop_production))
     subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
                     "-fsanitize=address,undefined", str(source), "-o", str(binary)],
                    check=True)

@@ -180,6 +180,7 @@ void keyCheckC(void)
     static int64_t pwr_press_us;
     static int64_t left_press_us, right_press_us;
     static bool left_main_press, right_main_press, pwr_main_press;
+    static int left_button, right_button;
     static bool left_long_handled, right_long_handled, pwr_long_handled;
     uint16_t *held[KEY_COUNT] = {&KEY0Temp, &KEY1Temp, &KEY2Temp, &KEY3Temp, &KEY4Temp};
     bool down[KEY_COUNT] = {0};
@@ -259,38 +260,41 @@ void keyCheckC(void)
     }
     previous_left_down = left_down;
     previous_usb_connected = usb_connected;
-    // Main views: BOOT opens shop, PLUS opens garden; PWR cycles views.
+    // Latch the physical-to-logical side at press time; touch is already mapped.
+    // In prism mode BOOT and PLUS exchange both short and long actions.
     if (left_action_down) {
         if (!left_press_us) {
             left_press_us = now;
+            left_button = rotation == LCD_PRISM_HORIZONTAL ? 2 : 0;
             left_main_press = main_view;
             left_long_handled = false;
         }
         if (!left_long_handled && now - left_press_us >= 650000) {
             left_long_handled = true;
-            left_action = appInputAction(0,true);
+            left_action = appInputAction(left_button,true);
             input_trace_record("BOOT_LONG", now, left_down, usb_connected);
         }
     } else if (left_press_us) {
         if (!left_long_handled)
-            left_action = left_main_press && main_view ? 2 :
-                          appInputAction(0,false);
+            left_action = left_main_press && main_view ? 2 - left_button :
+                          appInputAction(left_button,false);
         left_press_us = 0;
     }
     if (right_down) {
         if (!right_press_us) {
             right_press_us = now;
+            right_button = rotation == LCD_PRISM_HORIZONTAL ? 0 : 2;
             right_main_press = main_view;
             right_long_handled = false;
         }
         if (!right_long_handled && now - right_press_us >= 650000) {
             right_long_handled = true;
-            right_action = appInputAction(2,true);
+            right_action = appInputAction(right_button,true);
         }
     } else if (right_press_us) {
         if (!right_long_handled)
-            right_action = right_main_press && main_view ? 0 :
-                           appInputAction(2,false);
+            right_action = right_main_press && main_view ? 2 - right_button :
+                           appInputAction(right_button,false);
         right_press_us = 0;
     }
     if (!gpio_get_level(GPIO_NUM_5)) {

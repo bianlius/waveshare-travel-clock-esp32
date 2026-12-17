@@ -26,8 +26,8 @@ void LCD_Init(void);
 // Clockwise quarter turns from the board default orientation (0..3).
 void LCD_SetRotation(uint8_t quarter_turns);
 uint8_t LCD_GetRotation(void);
-// Prism overrides the normal rotation without changing the IMU preference.
-#define LCD_PRISM_VERTICAL 4
+// Prism mirrors left/right, overriding rotation without changing the IMU preference.
+#define LCD_PRISM_HORIZONTAL 4
 void LCD_SetPrismMode(bool enabled);
 uint8_t LCD_GetDisplayTransform(void);
 void LCD_MapTouchToLogical(int *x, int *y);

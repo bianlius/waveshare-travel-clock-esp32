@@ -185,7 +185,7 @@ static uint32_t rgba(uint16_t color){return 0xFF000000u|(((color>>11)*255/31)<<1
 #if !defined(CONFIG_GVIEW_AI_PASSPORT)
 static bool prism_mode;
 void LCD_SetPrismMode(bool enabled){ prism_mode=enabled; }
-static int panel_y(int y){ return prism_mode ? DESKTOP_HEIGHT-1-y : y; }
+static int panel_x(int x){ return prism_mode ? DESKTOP_WIDTH-1-x : x; }
 #endif
 
 const uint32_t *desktop_pixels(void){
@@ -211,7 +211,7 @@ const uint32_t *desktop_pixels(void){
             if(value)color=value==1?BLACK:value==2?BLUE:GRAY;
         }
         if(ink && ink[i])color=palette[ink[i]];
-        pixels[panel_y(y)*DESKTOP_WIDTH+x]=rgba(color);
+        pixels[y*DESKTOP_WIDTH+panel_x(x)]=rgba(color);
     }
     return pixels;
 #endif
@@ -288,12 +288,15 @@ void desktop_open(int page){
     update_rtc_Txt();update();
 }
 void desktop_key(int button,int held){
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+    if(prism_mode && (button==0 || button==2))button=2-button;
+#endif
     appInputDispatch(button,held!=0);
 }
 void desktop_touch(int x,int y,int end_x,int end_y){
 #if !defined(CONFIG_GVIEW_AI_PASSPORT)
-    y=panel_y(y);
-    end_y=panel_y(end_y);
+    x=panel_x(x);
+    end_x=panel_x(end_x);
 #endif
     backHomeTime=120;
     if(pageNow==PAGE_WIFI_PW){inputPageGesture(x,y,end_x,end_y);return;}
@@ -301,10 +304,10 @@ void desktop_touch(int x,int y,int end_x,int end_y){
     if(abs(dx)>35 && abs(dx)>abs(dy)){
         if(pageNow==PAGE_HOME || pageNow==PAGE_WEATHER || pageNow==PAGE_CALENDAR)
             doKeyFun(dx<0?KMU1:KMU3);
-        else desktop_key(dx<0?2:0,0);
+        else appInputDispatch(dx<0?2:0,false);
     }else if(y<WS_UI_HEADER_HEIGHT && softKeyHeaderVisible){
         int cell=x/WS_UI_KEY_WIDTH;
-        if(x>=0 && cell<3)desktop_key(cell,0);
+        if(x>=0 && cell<3)appInputDispatch(cell,false);
     }
 }
 void desktop_day(void){scene_day_index=(scene_day_index+1)%6;scene_hour=scene_hours[scene_day_index];update_rtc_Txt();desktop_open(0);}

@@ -95,7 +95,9 @@ static int levels[6]={1,1,1,1,1,1};
 static int64_t fakeTime=1000000;
 static bool usbConnected;
 static bool touchPresent;
-static uint8_t LCD_GetDisplayTransform(void){ return 0; }
+#define LCD_PRISM_HORIZONTAL 4
+static uint8_t displayTransform;
+static uint8_t LCD_GetDisplayTransform(void){ return displayTransform; }
 static int touchX=120,touchY=120;
 static bool touch_point(int *x,int *y){ *x=touchX; *y=touchY; return touchPresent; }
 static int gpio_get_level(int pin){ return levels[pin]; }
@@ -200,6 +202,21 @@ static void physicalClick(int pin){
     fakeTime+=100000;
     keyCheckC(); assert(keyState==0);
 }
+static int physicalAction(int pin,bool held){
+    fakeTime+=100000;
+    levels[pin]=0; keyCheckC(); assert(keyState==0);
+    fakeTime+=held ? 700000 : 100000;
+    if(held){
+        keyCheckC();
+        int action=keyState;
+        levels[pin]=1; keyCheckC(); assert(keyState==0);
+        return action;
+    }
+    levels[pin]=1; keyCheckC();
+    int action=keyState;
+    keyCheckC(); assert(keyState==0);
+    return action;
+}
 static void visibleSelection(void){
     int top=seleteBg->y+stage.movieclipArr[0].y;
     assert(top>=32 && top+seleteBg->height<=220);
@@ -227,6 +244,13 @@ int main(void){
     physicalClick(GPIO_NUM_4); assert(WIFI_seleteNum==1);
     physicalClick(GPIO_NUM_0); assert(WIFI_seleteNum==0);
     physicalClick(GPIO_NUM_0); assert(WIFI_seleteNum==19);
+    displayTransform=LCD_PRISM_HORIZONTAL; keyCheckC();
+    physicalClick(GPIO_NUM_0); assert(WIFI_seleteNum==0);
+    physicalClick(GPIO_NUM_4); assert(WIFI_seleteNum==19);
+    // Touch coordinates are already logical; never exchange their actions again.
+    tap(2); assert(WIFI_seleteNum==0);
+    tap(0); assert(WIFI_seleteNum==19);
+    displayTransform=0; keyCheckC();
     ScaningHd=1; refreshWifiKeyHints(); expect("返回","","",3,-1);
     assert(!*longKeyText[1]);
     tap(2); assert(WIFI_seleteNum==19);
@@ -234,6 +258,10 @@ int main(void){
     refreshWifiKeyHints(); expect("返回","","刷新",3,4);
     footerDraws=0; drawPageReturnHint(); assert(footerDraws==0);
     physicalClick(GPIO_NUM_4); assert(entered==5);
+    displayTransform=LCD_PRISM_HORIZONTAL; keyCheckC();
+    entered=0;physicalClick(GPIO_NUM_0);assert(entered==5);
+    entered=0;physicalClick(GPIO_NUM_4);assert(entered==7);
+    displayTransform=0; keyCheckC();
 
     pageNow=PAGE_WIFI_SAVED; wifiSaveInfo.saveNumAll=3; wifiMenuListNum=0;
     refreshWifiKeyHints(); expect("上一项","查看","下一项",2,0);
@@ -310,6 +338,28 @@ int main(void){
     pageNow=PAGE_WIFI_HOME;fakeTime+=100000;levels[5]=1;keyCheckC();assert(keyState==0);
     pageNow=PAGE_WIFI_HOME;levels[5]=0;keyCheckC();
     pageNow=PAGE_HOME;fakeTime+=100000;levels[5]=1;keyCheckC();assert(keyState==0);
+    for(int prism=0;prism<2;++prism){
+        displayTransform=prism ? LCD_PRISM_HORIZONTAL : 0;
+        keyCheckC();
+        const int pins[3]={GPIO_NUM_0,GPIO_NUM_5,GPIO_NUM_4};
+        for(int page=PAGE_HOME;page<=PAGE_WEATHER;++page){
+            pageNow=page;
+            for(int button=0;button<3;++button){
+                const int logical=prism ? 2-button : button;
+                assert(physicalAction(pins[button],false)==(1<<((2-logical)*2)));
+            }
+        }
+        softKeyHeaderVisible=1;pageNow=PAGE_WIFI_SCAN;
+        ScaningHd=0;wifiListNum=20;refreshWifiKeyHints();
+        assert(physicalAction(GPIO_NUM_0,true)==(1<<((prism ? 4 : 3)*2)));
+        assert(physicalAction(GPIO_NUM_4,true)==(1<<((prism ? 3 : 4)*2)));
+        // Holding the middle key still opens the menu exactly once in either mode.
+        pageNow=PAGE_HOME;levels[5]=0;keyCheckC();assert(keyState==0);
+        fakeTime+=1600000;keyCheckC();assert(entered==15 && pageNow==PAGE_POWER_MENU);
+        levels[5]=1;keyCheckC();assert(keyState==0);
+        softKeyHeaderVisible=0;
+    }
+    puts("PASS: prism swaps physical side clicks, promoted actions and holds; touch stays logical; middle key unchanged");
     puts("PASS: physical middle clicks on all main views; middle hold and page-transition release suppression");
     puts("PASS: short-first physical/touch actions; Pomodoro start/pause/resume/stop/return; Wi-Fi empty/busy/boundary states; no duplicate release actions");
 }

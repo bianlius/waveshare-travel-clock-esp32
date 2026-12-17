@@ -122,7 +122,7 @@ void LCD_SetPrismMode(bool enabled){
 }
 
 uint8_t LCD_GetDisplayTransform(void){
-    return atomic_load(&lcd_prism) ? LCD_PRISM_VERTICAL : LCD_GetRotation();
+    return atomic_load(&lcd_prism) ? LCD_PRISM_HORIZONTAL : LCD_GetRotation();
 }
 
 void LCD_SetRotation(uint8_t quarter_turns){
@@ -136,7 +136,7 @@ uint8_t LCD_GetRotation(void){
 static inline void lcdPhysicalToLogical(uint8_t rotation, uint16_t *x, uint16_t *y){
     const uint16_t px = *x, py = *y;
     switch(rotation){
-        case LCD_PRISM_VERTICAL: *y = LCD_H - 1 - py; break;
+        case LCD_PRISM_HORIZONTAL: *x = LCD_W - 1 - px; break;
         case 1: *x = py; *y = LCD_W - 1 - px; break;
         case 2: *x = LCD_W - 1 - px; *y = LCD_H - 1 - py; break;
         case 3: *x = LCD_H - 1 - py; *y = px; break;
@@ -188,10 +188,10 @@ static uint16_t prepared_x0, prepared_y0, prepared_x1, prepared_y1, prepared_row
 static uint8_t prepared_rotation;
 static uint8_t lcd_panel_rotation;
 // The 240x240 glass is a crop of the controller's 240x320 GRAM.
-// Last entry is MY only. Keep the horizontal order of the three keys.
-static const uint8_t lcd_madctl[5] = {0x00, 0x60, 0xc0, 0xa0, 0x80};
+// Last entry is MX only: prism mirrors left/right without changing rows.
+static const uint8_t lcd_madctl[5] = {0x00, 0x60, 0xc0, 0xa0, 0x40};
 static const uint8_t lcd_x_offset[5] = {0, 0, 0, 80, 0};
-static const uint8_t lcd_y_offset[5] = {0, 0, 80, 0, 80};
+static const uint8_t lcd_y_offset[5] = {0, 0, 80, 0, 0};
 static const uint8_t *volatile native_overlay;
 static const volatile uint8_t *native_overlay_page;
 static uint8_t native_overlay_active_page;
