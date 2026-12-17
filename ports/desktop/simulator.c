@@ -182,6 +182,12 @@ int soundPreviewSelection(void){return preview_slot;}
 void LCD_SetNativeOverlay(const uint8_t *ink,const volatile uint8_t *page,uint8_t id){extra_ink=ink;extra_page=page;extra_page_id=id;}
 #endif
 static uint32_t rgba(uint16_t color){return 0xFF000000u|(((color>>11)*255/31)<<16)|((((color>>5)&63)*255/63)<<8)|((color&31)*255/31);}
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+static bool prism_mode;
+void LCD_SetPrismMode(bool enabled){ prism_mode=enabled; }
+static int panel_y(int y){ return prism_mode ? DESKTOP_HEIGHT-1-y : y; }
+#endif
+
 const uint32_t *desktop_pixels(void){
 #if defined(CONFIG_GVIEW_AI_PASSPORT)
     if(full_frame_check)capture_strip(rendSX,rendSY,rendW,rendH,picCache);
@@ -205,7 +211,7 @@ const uint32_t *desktop_pixels(void){
             if(value)color=value==1?BLACK:value==2?BLUE:GRAY;
         }
         if(ink && ink[i])color=palette[ink[i]];
-        pixels[i]=rgba(color);
+        pixels[panel_y(y)*DESKTOP_WIDTH+x]=rgba(color);
     }
     return pixels;
 #endif
@@ -285,6 +291,10 @@ void desktop_key(int button,int held){
     appInputDispatch(button,held!=0);
 }
 void desktop_touch(int x,int y,int end_x,int end_y){
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+    y=panel_y(y);
+    end_y=panel_y(end_y);
+#endif
     backHomeTime=120;
     if(pageNow==PAGE_WIFI_PW){inputPageGesture(x,y,end_x,end_y);return;}
     const int dx=end_x-x,dy=end_y-y;
@@ -344,6 +354,9 @@ void desktop_init(const char *directory,const char *resources){
 #endif
 gviewSetNativeTextHooks(LCD_NativeTextBegin,LCD_NativeTextDraw);
     romInit();soundCatalogInit();update_rtc_Txt();refresh_forecast();
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+    LCD_SetPrismMode(dataSaveInfo.prismMode==PRISM_MODE_ON);
+#endif
     if(fresh){
         dataSaveInfo.money=100000;itemSaveInfo.legacyRiderIndex=0;
         itemSaveInfo.monsterIndex=26;itemSaveInfo.itemMonster|=UINT64_C(1)<<26;

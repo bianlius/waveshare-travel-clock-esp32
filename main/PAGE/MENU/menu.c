@@ -2,6 +2,7 @@
 #include "./menu.h"
 #include "../../rom.h"
 #include "../../adc.h"
+#include "LCD/lcd_init.h"
 #include "../weather/weather.h"
 #include "../pageDraw.h"
 #include <math.h>
@@ -201,18 +202,27 @@ enum {
 #endif
     POWER_MENU_HOME,
     POWER_MENU_MUSIC,
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+    POWER_MENU_PRISM,
+#endif
     POWER_MENU_COUNT
 };
 static u8 powerMenuSelection;
 static DisplayObject *powerMenuBg[POWER_MENU_COUNT];
 static DisplayObject *powerMenuText[POWER_MENU_COUNT];
 static char powerMenuMusicText[24];
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+static char powerMenuPrismText[24];
+#endif
 static char *powerMenuLabels[POWER_MENU_COUNT] = {
     "设置",
 #if !defined(CONFIG_GVIEW_AI_PASSPORT)
     "关机",
 #endif
-    "返回主界面", powerMenuMusicText
+    "返回主界面", powerMenuMusicText,
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+    powerMenuPrismText,
+#endif
 };
 
 static void powerMenuEx(void){
@@ -222,8 +232,12 @@ static void powerMenuEx(void){
 static void powerMenuRefresh(void){
     snprintf(powerMenuMusicText,sizeof(powerMenuMusicText),"首页音乐：%s",
              dataSaveInfo.homeBgmSelection ? "开" : "关");
-    powerMenuText[POWER_MENU_MUSIC]->x=WS_UI_MID-getTxtLength(powerMenuMusicText)*4;
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+    snprintf(powerMenuPrismText,sizeof(powerMenuPrismText),"分光棱镜：%s",
+             dataSaveInfo.prismMode == PRISM_MODE_ON ? "开" : "关");
+#endif
     for(u8 i=0;i<POWER_MENU_COUNT;i++){
+        powerMenuText[i]->x=WS_UI_MID-getTxtLength(powerMenuLabels[i])*4;
         powerMenuBg[i]->color = i == powerMenuSelection ? 0x0635 : 0xE71C;
         powerMenuText[i]->color = i == powerMenuSelection ? 0xFFFF : 0x0000;
     }
@@ -245,6 +259,14 @@ static void powerMenuConfirm(void){
         case POWER_MENU_SHUTDOWN: requestPowerOff(); break;
 #endif
         case POWER_MENU_HOME: backToHomePage(); break;
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+        case POWER_MENU_PRISM:
+            dataSaveInfo.prismMode = dataSaveInfo.prismMode == PRISM_MODE_ON ? 0 : PRISM_MODE_ON;
+            LCD_SetPrismMode(dataSaveInfo.prismMode == PRISM_MODE_ON);
+            writeData();
+            powerMenuRefresh();
+            break;
+#endif
         case POWER_MENU_MUSIC:
             if(dataSaveInfo.homeBgmSelection){
                 dataSaveInfo.homeBgmPreferredSelection=dataSaveInfo.homeBgmSelection;

@@ -95,7 +95,7 @@ static int levels[6]={1,1,1,1,1,1};
 static int64_t fakeTime=1000000;
 static bool usbConnected;
 static bool touchPresent;
-static uint8_t LCD_GetRotation(void){ return 0; }
+static uint8_t LCD_GetDisplayTransform(void){ return 0; }
 static int touchX=120,touchY=120;
 static bool touch_point(int *x,int *y){ *x=touchX; *y=touchY; return touchPresent; }
 static int gpio_get_level(int pin){ return levels[pin]; }

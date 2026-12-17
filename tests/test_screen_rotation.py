@@ -23,6 +23,8 @@ def function(source, signature):
 production = "\n".join([
     function(lcd, "void LCD_SetRotation(uint8_t quarter_turns){"),
     function(lcd, "uint8_t LCD_GetRotation(void){"),
+    function(lcd, "void LCD_SetPrismMode(bool enabled){"),
+    function(lcd, "uint8_t LCD_GetDisplayTransform(void){"),
     function(lcd, "static inline void lcdPhysicalToLogical("),
     function(lcd, "void LCD_MapTouchToLogical(int *x, int *y){"),
     function(imu, "int imuRotationFromAcceleration("),
@@ -35,6 +37,9 @@ harness = r'''
 #include <stdlib.h>
 #define LCD_W 240
 #define LCD_H 240
+#include <stdbool.h>
+#define LCD_PRISM_VERTICAL 4
+static atomic_bool lcd_prism;
 static atomic_uchar lcd_rotation;
 __PRODUCTION__
 int main(void){
@@ -51,6 +56,18 @@ int main(void){
             }
         }
     }
+    LCD_SetPrismMode(true);
+    for(int r=0;r<4;++r){
+        LCD_SetRotation(r);
+        assert(LCD_GetDisplayTransform()==LCD_PRISM_VERTICAL);
+        for(int y=0;y<240;++y) for(int x=0;x<240;++x){
+            int px=x, py=239-y;
+            LCD_MapTouchToLogical(&px,&py);
+            assert(px==x && py==y);
+        }
+    }
+    LCD_SetPrismMode(false);
+    assert(LCD_GetDisplayTransform()==3);
     LCD_SetRotation(4);
     assert(LCD_GetRotation()==3);
     assert(imuRotationFromAcceleration(0,8192,0)==0);
@@ -77,6 +94,8 @@ with tempfile.TemporaryDirectory(prefix="gview-screen-rotation-") as folder:
 frame_production = "\n".join([
     function(lcd, "void LCD_SetRotation(uint8_t quarter_turns){"),
     function(lcd, "uint8_t LCD_GetRotation(void){"),
+    function(lcd, "void LCD_SetPrismMode(bool enabled){"),
+    function(lcd, "uint8_t LCD_GetDisplayTransform(void){"),
     function(lcd, "static inline uint16_t lcdSourceX("),
     function(lcd, "static inline uint16_t lcdSourceY("),
     function(lcd, "void LCD_PrepareFrame("),
@@ -93,6 +112,9 @@ frame_harness = r'''
 #define LCD_W 240
 #define LCD_H 240
 typedef struct { uint16_t left, top, width, height; } LCDViewport;
+#include <stdbool.h>
+#define LCD_PRISM_VERTICAL 4
+static atomic_bool lcd_prism;
 static atomic_uchar lcd_rotation;
 static uint8_t *lcd_prepared_frame;
 static uint16_t prepared_x0, prepared_y0, prepared_x1, prepared_y1, prepared_row_bytes;
@@ -127,7 +149,8 @@ int main(void){
     icon_pixels[40*240+30]=0x1234;
     icon_mask[(40*240+30)>>3] |= 1u<<((40*240+30)&7);
     icon_rows[40]=1;
-    for(int rotation=0;rotation<4;++rotation){
+    for(int rotation=0;rotation<5;++rotation){
+        LCD_SetPrismMode(rotation==LCD_PRISM_VERTICAL);
         LCD_SetRotation(rotation);
         LCD_PrepareFrame(0,0,320,240);
         assert(prepared_rotation==rotation);
@@ -138,6 +161,7 @@ int main(void){
             if(rotation==1){ lx=py; ly=239-px; }
             if(rotation==2){ lx=239-px; ly=239-py; }
             if(rotation==3){ lx=239-py; ly=px; }
+            if(rotation==LCD_PRISM_VERTICAL) ly=239-py;
             // GRAM is sent unrotated; MADCTL performs the physical mapping.
             const size_t index=(ly*240+lx)*2;
             if(lx==10 && ly==20){
@@ -167,7 +191,8 @@ int main(void){
     native_overlay=overlay_pixels;
     native_overlay_page=&overlay_page;
     native_overlay_active_page=overlay_page;
-    for(int rotation=0;rotation<4;++rotation){
+    for(int rotation=0;rotation<5;++rotation){
+        LCD_SetPrismMode(rotation==LCD_PRISM_VERTICAL);
         LCD_SetRotation(rotation);
         LCD_PrepareFrame(60,30,200,100);
         assert(prepared_rotation==rotation);
@@ -253,7 +278,7 @@ int main(void){
     // Unchanged pixels can skip a send in the same orientation.
     LCD_SendPrepared();
     assert(sends==0 && madctl==-1);
-    for(int rotation=1;rotation<4;++rotation){
+    for(int rotation=1;rotation<5;++rotation){
         prepared_rotation=rotation;
         lcd_sent_frame_valid=true;
         LCD_SendPrepared();
@@ -262,11 +287,12 @@ int main(void){
         assert(address[1]==20+lcd_y_offset[rotation]);
         assert(address[2]==11+lcd_x_offset[rotation]);
         assert(address[3]==21+lcd_y_offset[rotation]);
+        if(rotation==4) assert(madctl==0x80 && address[0]==10 && address[1]==100);
         assert(sends==rotation);
     }
     prepared_rotation=0;
     LCD_SendPrepared();
-    assert(madctl==0 && sends==4);
+    assert(madctl==0 && sends==5);
     return 0;
 }
 '''

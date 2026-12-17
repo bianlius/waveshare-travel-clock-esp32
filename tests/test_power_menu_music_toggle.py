@@ -37,12 +37,15 @@ typedef uint8_t u8;
 #define HOME_BGM_SILENT 0
 #define HOME_BGM_TRACK_COUNT 10
 #define HOME_BGM_DEFAULT_SELECTION 8
-static struct { u8 homeBgmSelection, homeBgmPreferredSelection; } dataSaveInfo = {8,8};
+static struct { u8 homeBgmSelection, homeBgmPreferredSelection, prismMode; } dataSaveInfo = {8,8,0};
 static int refreshes, writes, settings, poweroffs, homes;
 static void powerMenuRefresh(void){ ++refreshes; }
 static void writeData(void){ ++writes; }
 static void renderMenuInit(void){ ++settings; }
 #if !defined(CONFIG_GVIEW_AI_PASSPORT)
+#define PRISM_MODE_ON 0xD6
+static int prism;
+static void LCD_SetPrismMode(int enabled){ prism=enabled; }
 static void requestPowerOff(void){ ++poweroffs; }
 #endif
 static void backToHomePage(void){ ++homes; }
@@ -55,13 +58,19 @@ int main(void){
     assert(POWER_MENU_COUNT==3);
     for(unsigned i=0;i<POWER_MENU_COUNT;++i)assert(strcmp(powerMenuLabels[i],"关机"));
 #else
-    assert(POWER_MENU_COUNT==4 && !strcmp(powerMenuLabels[POWER_MENU_SHUTDOWN],"关机"));
+    assert(POWER_MENU_COUNT==5 && !strcmp(powerMenuLabels[POWER_MENU_SHUTDOWN],"关机"));
 #endif
     powerMenuPrevious();
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+    assert(powerMenuSelection==POWER_MENU_PRISM);
+    powerMenuPrevious();
+    assert(refreshes==2);
+#endif
     assert(powerMenuSelection==POWER_MENU_MUSIC);
+    int before=refreshes;
     powerMenuConfirm();
     assert(!dataSaveInfo.homeBgmSelection && dataSaveInfo.homeBgmPreferredSelection==8);
-    assert(writes==1 && refreshes==2);
+    assert(writes==1 && refreshes==before+1);
     powerMenuConfirm();
     assert(dataSaveInfo.homeBgmSelection==8 && writes==2);
     dataSaveInfo.homeBgmSelection=2;
@@ -73,7 +82,16 @@ int main(void){
     dataSaveInfo.homeBgmPreferredSelection=255;
     powerMenuConfirm();
     assert(dataSaveInfo.homeBgmSelection==8);
-    powerMenuNext(); assert(powerMenuSelection==0);
+    powerMenuNext();
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+    assert(powerMenuSelection==POWER_MENU_PRISM);
+    powerMenuConfirm();
+    assert(prism && dataSaveInfo.prismMode==PRISM_MODE_ON && writes==6);
+    powerMenuConfirm();
+    assert(!prism && !dataSaveInfo.prismMode && writes==7);
+    powerMenuNext();
+#endif
+    assert(powerMenuSelection==0);
     powerMenuConfirm(); assert(settings==1);
     powerMenuNext();
 #if !defined(CONFIG_GVIEW_AI_PASSPORT)

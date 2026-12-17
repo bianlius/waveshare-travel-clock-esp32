@@ -188,7 +188,7 @@ void keyCheckC(void)
     int left_action = -1, right_action = -1;
     if (shutting_down) { keyState = 0; return; }
     const bool touching = touch_point(&x, &y);
-    const uint8_t rotation = LCD_GetRotation();
+    const uint8_t rotation = LCD_GetDisplayTransform();
     if(rotation != touch_rotation){
         touch_rotation = rotation;
         contact = false;

@@ -204,6 +204,7 @@ void app_main(void)
     //DelayMs(10);
     //LCD≥ı ºªØ
     LCD_Init();
+    LCD_SetPrismMode(dataSaveInfo.prismMode == PRISM_MODE_ON);
     //DelayMs(10);
     viewInit(320,240,10,1200,50,40,25);
     gviewSetNativeTextHooks(LCD_NativeTextBegin,LCD_NativeTextDraw);

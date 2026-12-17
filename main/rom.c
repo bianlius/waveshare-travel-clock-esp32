@@ -377,8 +377,8 @@ void resetAllData(void){
     dataSaveInfo.clockCountRing = 0;
     dataSaveInfo.clockCountTimes = 5;
     dataSaveInfo.brightnessPresetVersion = BRIGHTNESS_PRESET_VERSION;
-    memset(dataSaveInfo.reservedIdleBrightness,0,
-           sizeof(dataSaveInfo.reservedIdleBrightness));
+    dataSaveInfo.prismMode = 0;
+    dataSaveInfo.reservedIdleBrightness = 0;
     dataSaveInfo.homeBgmConfigVersion = HOME_BGM_CONFIG_VERSION;
     dataSaveInfo.homeBgmSelection = HOME_BGM_DEFAULT_SELECTION;
     dataSaveInfo.homeBgmPreferredSelection = HOME_BGM_DEFAULT_SELECTION;

@@ -16,6 +16,7 @@
 #define HOME_BGM_DEFAULT_SELECTION (SOUND_DEFAULT_HOME_TRACK + 1)
 #define HOME_BGM_SILENT 0
 #define AUTO_ROTATION_CONFIG_VERSION 0xA9
+#define PRISM_MODE_ON 0xD6
 #define HOME_PLANT_HINT_ON 0xD5
 #define HOME_PLANT_HINT_OFF 0xD4
 #define LEGACY_RIDER_CONFIG_VERSION 0xD3
@@ -41,7 +42,8 @@ typedef struct DATASAVEINFO{
     u8 clockCountRing;//计时钟铃声
     u8 clockCountTimes;//计时钟铃声响铃次数
     u8 brightnessPresetVersion;//定时亮度预置版本，沿用旧闲置设置字节
-    u8 reservedIdleBrightness[2];//保留旧数据布局，避免改变后续字段偏移
+    u8 prismMode; // Reuse one legacy idle brightness byte.
+    u8 reservedIdleBrightness;//保留旧数据布局，避免改变后续字段偏移
     u8 homeBgmConfigVersion;//首页背景音乐设置版本
     u8 homeBgmSelection;//0 静音, 1-10 为 MP3 曲目
     u8 homeBgmPreferredSelection;//快捷开关关闭时记住的曲目

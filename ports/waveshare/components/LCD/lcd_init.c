@@ -115,6 +115,15 @@ void LCD_Fill(uint16_t xs, uint16_t ys, uint16_t xe, uint16_t ye, uint16_t color
 
 // The ST7789 rotates the image in GRAM; touch uses the inverse map.
 static atomic_uchar lcd_rotation;
+static atomic_bool lcd_prism;
+
+void LCD_SetPrismMode(bool enabled){
+    atomic_store(&lcd_prism, enabled);
+}
+
+uint8_t LCD_GetDisplayTransform(void){
+    return atomic_load(&lcd_prism) ? LCD_PRISM_VERTICAL : LCD_GetRotation();
+}
 
 void LCD_SetRotation(uint8_t quarter_turns){
     if(quarter_turns < 4) atomic_store(&lcd_rotation, quarter_turns);
@@ -127,6 +136,7 @@ uint8_t LCD_GetRotation(void){
 static inline void lcdPhysicalToLogical(uint8_t rotation, uint16_t *x, uint16_t *y){
     const uint16_t px = *x, py = *y;
     switch(rotation){
+        case LCD_PRISM_VERTICAL: *y = LCD_H - 1 - py; break;
         case 1: *x = py; *y = LCD_W - 1 - px; break;
         case 2: *x = LCD_W - 1 - px; *y = LCD_H - 1 - py; break;
         case 3: *x = LCD_H - 1 - py; *y = px; break;
@@ -137,7 +147,7 @@ static inline void lcdPhysicalToLogical(uint8_t rotation, uint16_t *x, uint16_t 
 void LCD_MapTouchToLogical(int *x, int *y){
     if(!x || !y || *x < 0 || *x >= LCD_W || *y < 0 || *y >= LCD_H) return;
     uint16_t lx = (uint16_t)*x, ly = (uint16_t)*y;
-    lcdPhysicalToLogical(LCD_GetRotation(), &lx, &ly);
+    lcdPhysicalToLogical(LCD_GetDisplayTransform(), &lx, &ly);
     *x = lx; *y = ly;
 }
 
@@ -178,9 +188,10 @@ static uint16_t prepared_x0, prepared_y0, prepared_x1, prepared_y1, prepared_row
 static uint8_t prepared_rotation;
 static uint8_t lcd_panel_rotation;
 // The 240x240 glass is a crop of the controller's 240x320 GRAM.
-static const uint8_t lcd_madctl[4] = {0x00, 0x60, 0xc0, 0xa0};
-static const uint8_t lcd_x_offset[4] = {0, 0, 0, 80};
-static const uint8_t lcd_y_offset[4] = {0, 0, 80, 0};
+// Last entry is MY only. Keep the horizontal order of the three keys.
+static const uint8_t lcd_madctl[5] = {0x00, 0x60, 0xc0, 0xa0, 0x80};
+static const uint8_t lcd_x_offset[5] = {0, 0, 0, 80, 0};
+static const uint8_t lcd_y_offset[5] = {0, 0, 80, 0, 80};
 static const uint8_t *volatile native_overlay;
 static const volatile uint8_t *native_overlay_page;
 static uint8_t native_overlay_active_page;
@@ -229,7 +240,7 @@ void LCD_PrepareFrame(uint16_t sx, uint16_t sy, uint16_t ex, uint16_t ey){
     if (dx0 == dx1 || dy0 == dy1) {
         return;
     }
-    prepared_rotation = LCD_GetRotation();
+    prepared_rotation = LCD_GetDisplayTransform();
     if(!lcd_prepared_frame){
         lcd_prepared_frame = malloc((size_t)LCD_W * LCD_H * 2);
         if(!lcd_prepared_frame){
