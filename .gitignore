@@ -18,3 +18,6 @@ firmware-3.4-resources/
 # ESP-IDF outputs of the independent AI Passport target.
 ports/ai-passport/managed_components/
 ports/ai-passport/sdkconfig
+
+# Local hardware models, previews and print files.
+/hardware/
