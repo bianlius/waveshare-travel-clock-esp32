@@ -162,6 +162,14 @@ void helpInit(void){
     drawPageUITxt("", "返回", "");
     setPageUILongKeyText(NULL,"返回");
     addChild(0,newPicSingle(&helpQr,0,100,64));
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+    if(dataSaveInfo.prismMode==PRISM_MODE_ON){
+        const char *nav="长按左键上一页 中键下一页";
+        const char *show="烟花：左右单发 长按右键连发";
+        addChild(1,newChar(12,nav,0,WS_UI_MID-getTxtLength(nav)*4,34));
+        addChild(1,newChar(12,show,0,WS_UI_MID-getTxtLength(show)*4,194));
+    }
+#endif
     
     // addChild(0,newChar(12,"https://babybbq.cn/travelclock/index.php",0,34,150));
     setKeyFun(KML,&Menu_KeyDownML);

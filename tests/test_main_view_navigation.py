@@ -29,6 +29,9 @@ harness = r'''
 #include <stdbool.h>
 #include <stdlib.h>
 #include <stdio.h>
+#define PAGE_FIREWORKS 9
+#define PAGE_WINTER 10
+#define PAGE_CHRISTMAS 11
 #define PAGE_HOME 1
 #define PAGE_CALENDAR 2
 #define PAGE_CLOCK 3
@@ -48,7 +51,7 @@ static int pageReturnHintVisible(void){return 0;}
 '''
 scenarios = r'''
 int main(void){
-    const int pages[]={PAGE_HOME,PAGE_CALENDAR,PAGE_WEATHER};
+    const int pages[]={PAGE_HOME,PAGE_CALENDAR,PAGE_WEATHER,PAGE_FIREWORKS,PAGE_WINTER,PAGE_CHRISTMAS};
     for(unsigned i=0;i<sizeof(pages)/sizeof(pages[0]);i++){
         pageNow=pages[i];
         assert(content_gesture_key(180,110,70,115)==MAIN_SWIPE_NEXT);
@@ -81,14 +84,19 @@ for path, (signature, previous, following) in pages.items():
     assert not re.search(r"setKeyFun\(KM\w+", init), path
 
 home = (ROOT / "main/PAGE/HOME/home.c").read_bytes().decode("gb18030")
-binding = function(home, "void mainViewBindKeys(")
+binding = function(home, "void mainViewBindKeys(") + "\n" + function(home, "void mainViewBindShowKeys(")
 key_harness = r'''
 #include <assert.h>
 #include <stddef.h>
 #include <stdio.h>
 enum { KM1, KM2, KM3, KML, KMR, KMU1, KMU3, KEY_COUNT };
 static void (*callbacks[KEY_COUNT])(void);
+#define PRISM_MODE_ON 0xD6
+static struct { unsigned prismMode; } dataSaveInfo;
 static int destination;
+static void left(void){destination=5;}
+static void right(void){destination=6;}
+static void burst(void){destination=7;}
 static void setKeyFun(int key,void (*callback)(void)){callbacks[key]=callback;}
 static void mainViewOpenShop(void){destination=1;}
 static void mainViewOpenGarden(void){destination=2;}
@@ -107,7 +115,23 @@ int main(void){
     dispatch(KM1);assert(destination==2);
     dispatch(KMU1);assert(destination==4);
     dispatch(KMU3);assert(destination==3);
-    puts("PASS: middle click advances; side holds do nothing; shop, garden and swipes remain available");
+    mainViewBindShowKeys(left,right,burst);
+    dispatch(KML);assert(destination==7);
+    dispatch(KM3);assert(destination==1);
+    dispatch(KM1);assert(destination==2);
+    dataSaveInfo.prismMode=PRISM_MODE_ON;
+    mainViewBindKeys(previous,next);
+    dispatch(KML);assert(destination==3);
+    dispatch(KMR);assert(destination==4);
+    dispatch(KM3);assert(destination==1);
+    dispatch(KM1);assert(destination==2);
+    mainViewBindShowKeys(left,right,burst);
+    dispatch(KM3);assert(destination==5);
+    dispatch(KM1);assert(destination==6);
+    dispatch(KML);assert(destination==3);
+    dispatch(KMR);assert(destination==7);
+    dispatch(KM2);assert(destination==4);
+    puts("PASS: main navigation and show controls with and without prism");
 }
 '''
 with tempfile.TemporaryDirectory(prefix="gview-main-keys-") as directory:
@@ -116,13 +140,16 @@ with tempfile.TemporaryDirectory(prefix="gview-main-keys-") as directory:
     test.write_text(key_harness + binding + key_scenarios)
     subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", str(test), "-o", str(binary)], check=True)
     subprocess.run([str(binary)], check=True)
-print("PASS: all three main views use the same middle-click navigation binding")
+print("PASS: home, calendar and weather use the same middle-click navigation binding")
 
 # Execute the actual page-transition callbacks, including reverse wrapping and
 # restoring the selected home view after leaving it for a child page.
 calendar = (ROOT / "main/PAGE/HOME/calendar.c").read_bytes().decode("gb18030")
 weather = (ROOT / "main/PAGE/WEATHER/weather.c").read_bytes().decode("gb18030")
 runtime = (ROOT / "main/app_runtime.c").read_bytes().decode("gb18030")
+assert "mainViewBindKeys(weatherInit,winterInit);" in (ROOT / "main/PAGE/fireworks.c").read_text()
+assert "mainViewBindKeys(fireworksInit,christmasInit);" in (ROOT / "main/PAGE/winter.c").read_text()
+assert "mainViewBindKeys(winterInit,renderHomeInit);" in (ROOT / "main/PAGE/christmas.c").read_text()
 callbacks = []
 for source, prefix in ((home, "home"), (calendar, "calendar"), (weather, "weather")):
     for key, direction in (("KeyDownM1", "next"), ("KeyDownM3", "previous")):
@@ -132,7 +159,10 @@ for source, prefix in ((home, "home"), (calendar, "calendar"), (weather, "weathe
 route_harness = r'''
 #include <assert.h>
 #include <stdio.h>
-enum { HOME, CALENDAR, WEATHER };
+enum { HOME, CALENDAR, WEATHER, FIREWORKS, WINTER, CHRISTMAS };
+static void christmasInit(void);
+static void winterInit(void);
+static void fireworksInit(void);
 static unsigned homeState, page;
 static void renderHomeInit(void);
 static void renderCalendarInit(void);
@@ -142,19 +172,22 @@ route_scenarios = r'''
 static void renderHomeInit(void){page=HOME;homeState=0;}
 static void renderCalendarInit(void){page=CALENDAR;homeState=3;}
 static void weatherInit(void){page=WEATHER;homeState=1;}
+static void fireworksInit(void){page=FIREWORKS;homeState=4;}
+static void winterInit(void){page=WINTER;homeState=5;}
+static void christmasInit(void){page=CHRISTMAS;homeState=6;}
 int main(void){
-    void (*next[])(void)={home_next,calendar_next,weather_next};
-    void (*previous[])(void)={home_previous,calendar_previous,weather_previous};
+    void (*next[])(void)={home_next,calendar_next,weather_next,winterInit,christmasInit,renderHomeInit};
+    void (*previous[])(void)={home_previous,calendar_previous,weather_previous,weatherInit,fireworksInit,winterInit};
     renderHomeInit();
-    for(unsigned i=0;i<9;i++){
-        next[page]();assert(page==(i+1)%3);
+    for(unsigned i=0;i<18;i++){
+        next[page]();assert(page==(i+1)%6);
         unsigned selected=page;page=99;backToHomePage();assert(page==selected);
     }
-    for(unsigned i=0;i<9;i++){
-        previous[page]();assert(page==(2-i%3));
+    for(unsigned i=0;i<18;i++){
+        previous[page]();assert(page==(5-i%6));
     }
     homeState=2;backToHomePage();assert(page==HOME && homeState==0);
-    puts("PASS: home/calendar/weather cycle both ways; return restores selection; retired mode falls back to home");
+    puts("PASS: home/calendar/weather/fireworks/winter/Christmas cycle both ways; return restores selection; retired mode falls back to home");
 }
 '''
 with tempfile.TemporaryDirectory(prefix="gview-main-routes-") as directory:

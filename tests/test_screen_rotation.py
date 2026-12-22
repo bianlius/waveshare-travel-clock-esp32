@@ -329,7 +329,7 @@ desktop_harness = r'''
 #define DESKTOP_HEIGHT 240
 #define WS_UI_HEADER_HEIGHT 24
 #define WS_UI_KEY_WIDTH 80
-enum { PAGE_HOME, PAGE_WEATHER, PAGE_CALENDAR, PAGE_WIFI_PW, PAGE_OTHER };
+enum { PAGE_HOME, PAGE_WEATHER, PAGE_CALENDAR, PAGE_WIFI_PW, PAGE_FIREWORKS, PAGE_WINTER, PAGE_CHRISTMAS, PAGE_OTHER };
 enum { KMU1=10, KMU3=11, BLACK=0, BLUE=0x14df, GRAY=0x8410 };
 typedef struct { int left, top, width, height; } LCDViewport;
 static bool prism_mode;
@@ -343,6 +343,10 @@ static uint16_t palette[2]={0,0xffff};
 static int backHomeTime, pageNow, softKeyHeaderVisible=1, key=-1, action=-1;
 static bool keyHeld;
 static int gesture[4];
+static bool appInputBegin(void){return true;}
+static void christmasDrop(int x){gesture[0]=x;}
+static void winterTouch(int x,int y){gesture[2]=x;gesture[3]=y;}
+static void fireworksTouch(int x,int y){gesture[0]=x;gesture[1]=y;}
 static LCDViewport LCD_GetViewport(void){ return (LCDViewport){40,0,240,240}; }
 static const uint8_t *LCD_NativeTextPixels(void){ return ink; }
 static const uint16_t *LCD_NativeTextPalette(void){ return palette; }
@@ -367,23 +371,37 @@ int main(void){
         desktop_key(button,held);
         assert(key==2-button && keyHeld==(held!=0));
     }
+    for(int page=PAGE_HOME;page<=PAGE_OTHER;page++){
+        pageNow=page;key=action=-1;
+        desktop_touch(20,10,20,10);
+        desktop_touch(200,100,20,100);
+        assert(action==-1 && key==-1);
+        for(int i=0;i<4;i++)assert(gesture[i]==0);
+    }
+    LCD_SetPrismMode(false);
+    pageNow=PAGE_FIREWORKS;
+    desktop_touch(20,50,30,60);
+    assert(gesture[0]==30 && gesture[1]==60);
+    pageNow=PAGE_WINTER;
+    desktop_touch(20,50,30,60);
+    assert(gesture[2]==30 && gesture[3]==60);
+    desktop_touch(200,100,20,100); assert(action==KMU1);
+    pageNow=PAGE_CHRISTMAS;
+    desktop_touch(30,50,40,60);assert(gesture[0]==40);
+    desktop_touch(20,50,160,50);assert(action==KMU3 && gesture[0]==40);
     pageNow=PAGE_OTHER;
     for(int x=0;x<240;++x){
         key=-1;
         desktop_touch(x,10,x,10);
-        assert(key==(239-x)/80 && !keyHeld);
+        assert(key==x/80 && !keyHeld);
         key=-1;
         desktop_touch(x,239,x,239);
         assert(key==-1);
     }
     pageNow=PAGE_HOME;
-    desktop_touch(200,100,20,100); assert(action==KMU3);
-    desktop_touch(20,100,200,100); assert(action==KMU1);
+    desktop_touch(200,100,20,100); assert(action==KMU1);
+    desktop_touch(20,100,200,100); assert(action==KMU3);
     pageNow=PAGE_WIFI_PW;
-    desktop_touch(3,17,200,90);
-    assert(gesture[0]==236 && gesture[1]==17);
-    assert(gesture[2]==39 && gesture[3]==90);
-    LCD_SetPrismMode(false);
     assert(!memcmp(normal,desktop_pixels(),sizeof(normal)));
     for(int button=0;button<3;++button) for(int held=0;held<2;++held){
         desktop_key(button,held);
@@ -422,11 +440,19 @@ imu_task_harness = r'''
 typedef uint32_t TickType_t;
 #define pdMS_TO_TICKS(ms) (ms)
 static atomic_bool imu_rotation_enabled = true;
+static atomic_bool christmasActive;
+static atomic_int christmasTilt, christmasGesture;
 static jmp_buf done;
 static int step, observed=1, rotation, rotations, changed_at[2];
 void imuRotationSetEnabled(bool enabled);
 static TickType_t xTaskGetTickCount(void){ return 0; }
 static int LCD_GetRotation(void){ return rotation; }
+static int LCD_GetDisplayTransform(void){ return rotation; }
+static void christmasMotionReset(void){}
+static void publishChristmasMotion(int x,int y,int z,int transform){
+    (void)x; (void)y; (void)z; (void)transform;
+}
+static void observeShake(int x,int y,int z){ (void)x; (void)y; (void)z; }
 static void LCD_SetRotation(uint8_t value){
     assert(rotations<2);
     changed_at[rotations++]=step;

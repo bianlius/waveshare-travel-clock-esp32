@@ -7,6 +7,7 @@
 | 内容 | 位置 | 来源与许可 |
 | --- | --- | --- |
 | GVIEW 原工程代码与资源 | `components/`、`main/`、`ports/waveshare/` 中移植的部分 | [GVIEW-Engine](https://github.com/zhengjunlang-bit/GVIEW-Engine)，保留原工程的 MIT 版权声明 |
+| 冬夜场景 | `main/PAGE/winter.c` | 移植自 [HoloCubic Winter Scene v1.2.0](https://github.com/zc9276688-art/holocubic-winter-scene/tree/05b3d9b1773fbc2ca1f619e6b3ca9257c593b5fd)，Copyright (c) 2026 zc9276688-art，[MIT 许可证](LICENSES/HoloCubic-Winter-Scene-MIT.txt) |
 | minimp3 解码器 | `main/third_party/minimp3/` | [minimp3](https://github.com/lieff/minimp3)，CC0；许可文本见该目录的 `LICENSE` |
 | microMP3／OpenCore 定点解码器（AI Passport） | `ports/ai-passport/components/micro_mp3/` | [esphome-libs/micro-mp3 v0.4.0](https://github.com/esphome-libs/micro-mp3/tree/f70fc223e11646497cc321ea449d346afe85d906)，Apache-2.0；保留 `LICENSE`、`NOTICE`、固定提交与文件校验和 |
 | ESP Codec Dev | `managed_components/espressif__esp_codec_dev/` | Espressif，Apache-2.0；许可文本见该目录的 `LICENSE` |

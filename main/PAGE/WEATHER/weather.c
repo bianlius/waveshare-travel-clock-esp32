@@ -1,4 +1,5 @@
 #include "GVIEW/viewport.h"
+#include "../fireworks.h"
 #include "weather.h"
 #include "../../rom.h"
 #include "../HOME/home.h"
@@ -70,7 +71,11 @@ static void wsSplitCondition(char dst[2][16], const char *src){
 
 //???????????????
 static void KeyDownM1(void){
+#if defined(CONFIG_GVIEW_AI_PASSPORT)
     renderHomeInit();
+#else
+    fireworksInit();
+#endif
 }
 
 static void KeyDownM3(void){

@@ -1,5 +1,8 @@
 // Shared application state, home navigation, autosave and alarm scheduling.
 #include "app_runtime.h"
+#include "PAGE/fireworks.h"
+#include "PAGE/winter.h"
+#include "PAGE/christmas.h"
 #include "config.h"
 #include "GVIEW/gview.h"
 #include "rom.h"
@@ -18,7 +21,7 @@ void DelayMs(u16 num){
 }
 
 u16 backHomeTime = 0;
-u8 homeState = 0;//0: home, 1: weather, 3: calendar; retired mode 2 falls back to home.
+u8 homeState = 0;//0: home, 1: weather, 3: calendar, 4: fireworks, 5: winter, 6: Christmas; retired mode 2 falls back to home.
 u8 alarmClockNow = 0;//当前闹钟编号
 
 void backToHomePage(void){
@@ -34,6 +37,17 @@ void backToHomePage(void){
         case 3:
             renderCalendarInit();
             break;
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+        case 4:
+            fireworksInit();
+            break;
+        case 5:
+            winterInit();
+            break;
+        case 6:
+            christmasInit();
+            break;
+#endif
         default:
             renderHomeInit();
             break;
@@ -53,7 +67,7 @@ void checkAlarmClock(void){
         }
     }
     //定时回主页
-    if(pageNow > 5 && (pageNow != PAGE_TCLCK && !tomatoPageStartFlag && pageNow != PAGE_CLOCKCOUNT)){
+    if(pageNow > 5 && (pageNow != PAGE_CHRISTMAS && pageNow != PAGE_WINTER && pageNow != PAGE_FIREWORKS && pageNow != PAGE_TCLCK && !tomatoPageStartFlag && pageNow != PAGE_CLOCKCOUNT)){
 
         if(backHomeTime){
             backHomeTime--;

@@ -1,4 +1,7 @@
 #include "app_input.h"
+#include "PAGE/fireworks.h"
+#include "PAGE/winter.h"
+#include "PAGE/christmas.h"
 #include "PAGE/INPUTTXT/inputtxt.h"
 #include "sdkconfig.h"
 #include <stdio.h>
@@ -132,7 +135,7 @@ static int touch_key_at(int x,int y)
 {
     if(x<0 || x>=WS_UI_WIDTH || y<0) return -1;
     const bool main_view=pageNow==PAGE_HOME || pageNow==PAGE_CALENDAR ||
-                         pageNow==PAGE_WEATHER;
+                         pageNow==PAGE_WEATHER || pageNow==PAGE_FIREWORKS || pageNow==PAGE_WINTER || pageNow==PAGE_CHRISTMAS;
     if(main_view) return -1;
     const int headerY=stage.movieclipArr[moveClipMaxNum-1].y;
     if(softKeyHeaderVisible && y>=headerY && y<headerY+WS_UI_HEADER_HEIGHT){
@@ -148,7 +151,7 @@ static int content_gesture_key(int sx, int sy, int ex, int ey)
     const int dx = ex - sx;
     const int dy = ey - sy;
     const bool main_view = pageNow == PAGE_HOME || pageNow == PAGE_CALENDAR ||
-                           pageNow == PAGE_WEATHER;
+                           pageNow == PAGE_WEATHER || pageNow == PAGE_FIREWORKS || pageNow == PAGE_WINTER || pageNow == PAGE_CHRISTMAS;
     const int headerY=stage.movieclipArr[moveClipMaxNum-1].y;
     if(!main_view && softKeyHeaderVisible && sy>=headerY && sy<headerY+WS_UI_HEADER_HEIGHT)
         return -1; // Empty header cells must not become a generic confirm tap.
@@ -188,8 +191,9 @@ void keyCheckC(void)
     bool power_click = false;
     int left_action = -1, right_action = -1;
     if (shutting_down) { keyState = 0; return; }
-    const bool touching = touch_point(&x, &y);
     const uint8_t rotation = LCD_GetDisplayTransform();
+    // The prism covers the panel. Discard any contact across mode changes.
+    const bool touching = rotation != LCD_PRISM_HORIZONTAL && touch_point(&x, &y);
     if(rotation != touch_rotation){
         touch_rotation = rotation;
         contact = false;
@@ -212,8 +216,15 @@ void keyCheckC(void)
         if(active_touch_key<0){
             if(pageNow==PAGE_WIFI_PW)
                 inputPageGesture(start_x,start_y,last_x,last_y);
-            else
+            else {
                 gesture_key=content_gesture_key(start_x,start_y,last_x,last_y);
+                if((pageNow==PAGE_FIREWORKS || pageNow==PAGE_WINTER || pageNow==PAGE_CHRISTMAS) &&
+                   abs(last_x-start_x)<=25 && abs(last_y-start_y)<=25 && appInputBegin()){
+                    if(pageNow==PAGE_CHRISTMAS) christmasDrop(last_x);
+                    else if(pageNow==PAGE_WINTER) winterTouch(last_x,last_y);
+                    else fireworksTouch(last_x,last_y);
+                }
+            }
         }
         contact = false;
         active_touch_key = -1;
@@ -222,7 +233,7 @@ void keyCheckC(void)
     /* Short actions occur on release; long actions occur at the threshold. */
     const int64_t now = esp_timer_get_time();
     const bool main_view = pageNow == PAGE_HOME || pageNow == PAGE_CALENDAR ||
-                           pageNow == PAGE_WEATHER;
+                           pageNow == PAGE_WEATHER || pageNow == PAGE_FIREWORKS || pageNow == PAGE_WINTER || pageNow == PAGE_CHRISTMAS;
     const bool left_down = !gpio_get_level(GPIO_NUM_0);
     const bool right_down = !gpio_get_level(GPIO_NUM_4);
     const bool usb_connected = usb_serial_jtag_is_connected();
@@ -260,7 +271,7 @@ void keyCheckC(void)
     }
     previous_left_down = left_down;
     previous_usb_connected = usb_connected;
-    // Latch the physical-to-logical side at press time; touch is already mapped.
+    // Latch the physical-to-logical side at press time.
     // In prism mode BOOT and PLUS exchange both short and long actions.
     if (left_action_down) {
         if (!left_press_us) {

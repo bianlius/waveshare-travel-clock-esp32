@@ -1,8 +1,10 @@
 #include "imu_rotation.h"
 #include "LCD/lcd_init.h"
+#include "PAGE/christmas_scene.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_err.h"
+#include "esp_timer.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdatomic.h>
@@ -47,6 +49,16 @@ int imuRotationFromAcceleration(int16_t x, int16_t y, int16_t z){
     return y > 0 ? 0 : 2;
 }
 
+static atomic_uint shakeCount;
+unsigned imuShakeCount(void){ return atomic_load(&shakeCount); }
+
+// The sensor task publishes controls without invoking page code.
+static atomic_bool christmasActive;
+static atomic_int christmasTilt, christmasGesture;
+void imuChristmasSetActive(bool active){ atomic_store(&christmasActive, active); }
+int imuChristmasTilt(void){ return atomic_load(&christmasTilt); }
+int imuChristmasTakeGesture(void){ return atomic_exchange(&christmasGesture, 0); }
+
 static bool imuReadAcceleration(int16_t *x, int16_t *y, int16_t *z){
     uint8_t status, data[6];
     if(imuRead(QMI8658_STATUS0, &status, 1) != ESP_OK || !(status & 1) ||
@@ -57,21 +69,78 @@ static bool imuReadAcceleration(int16_t *x, int16_t *y, int16_t *z){
     return true;
 }
 
+static void publishChristmasMotion(int x, int y, int z, int transform){
+    int horizontal = -x, vertical = y;
+    switch(transform){
+        case 1: horizontal = y; vertical = x; break;
+        case 2: horizontal = x; vertical = -y; break;
+        case 3: horizontal = -y; vertical = -x; break;
+        case LCD_PRISM_HORIZONTAL: horizontal = x; break;
+    }
+    int tilt;
+    int gesture = christmasMotionSample(horizontal, vertical, z,
+                                       (uint32_t)(esp_timer_get_time()/1000), &tilt);
+    atomic_store(&christmasTilt, tilt);
+    if(gesture) atomic_store(&christmasGesture, gesture);
+}
+
+static void observeShake(int x, int y, int z){
+    // At +/-4g, 8192 counts = 1g. Require two peaks above 1.6g in 400 ms.
+    static unsigned window, cooldown;
+    const int64_t magnitude = (int64_t)x*x + (int64_t)y*y + (int64_t)z*z;
+    if(cooldown) --cooldown;
+    else if(magnitude > 13107LL * 13107){
+        if(window){
+            atomic_fetch_add(&shakeCount, 1);
+            cooldown = 20;
+            window = 0;
+        }else window = 4;
+    }else if(window) --window;
+}
+
 static void imuRotationTask(void *arg){
     (void)arg;
     int candidate = -1;
     unsigned stable_samples = 0;
+    unsigned christmasSamples = 0;
+    int lastTransform = -1;
     TickType_t next = xTaskGetTickCount();
     while(1){
-        if(!atomic_load(&imu_rotation_enabled)){
+        bool christmas = atomic_load(&christmasActive);
+        bool autoRotate = atomic_load(&imu_rotation_enabled);
+        TickType_t period = pdMS_TO_TICKS(christmas ? 10 : 100);
+        if(!christmas && lastTransform >= 0){
+            atomic_store(&christmasTilt, 0);
+            atomic_store(&christmasGesture, 0);
+            lastTransform = -1;
+            christmasSamples = 0;
+        }
+        if(!autoRotate){
             candidate = -1;
             stable_samples = 0;
-            vTaskDelayUntil(&next, pdMS_TO_TICKS(100));
+        }
+        if(!christmas && !autoRotate){
+            vTaskDelayUntil(&next, period);
             continue;
         }
         int16_t x, y, z;
-        const int observed = imuReadAcceleration(&x, &y, &z) ?
-                             imuRotationFromAcceleration(x, y, z) : -1;
+        bool haveSample = imuReadAcceleration(&x, &y, &z);
+        if(christmas){
+            int transform = LCD_GetDisplayTransform();
+            if(transform != lastTransform){
+                christmasMotionReset();
+                atomic_store(&christmasTilt, 0);
+                lastTransform = transform;
+            }
+            if(haveSample) publishChristmasMotion(x, y, z, transform);
+            // Preserve the 100 ms cadence for the display orientation filter.
+            if(++christmasSamples < 10){
+                vTaskDelayUntil(&next, period);
+                continue;
+            }
+            christmasSamples = 0;
+        }else if(haveSample) observeShake(x, y, z);
+        const int observed = autoRotate && haveSample ? imuRotationFromAcceleration(x, y, z) : -1;
         if(observed < 0){
             candidate = -1;
             stable_samples = 0;
@@ -86,7 +155,7 @@ static void imuRotationTask(void *arg){
             LCD_SetRotation((uint8_t)candidate);
             printf("QMI8658 screen rotation: %d degrees\n", candidate * 90);
         }
-        vTaskDelayUntil(&next, pdMS_TO_TICKS(100));
+        vTaskDelayUntil(&next, period);
     }
 }
 

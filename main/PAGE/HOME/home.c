@@ -8,6 +8,7 @@
 #include "../../rom.h"
 #include "../../power_status.h"
 #include "GVIEW/viewport.h"
+#include "../christmas.h"
 #include "../../NET/weather_forecast.h"
 #include "../GARDEN/garden.h"
 
@@ -369,7 +370,11 @@ static void KeyDownM3(void){
     //     setBackLightVal(backLightNum+1);
     // } 
     // printf("Key M3 Down\n");
+#if defined(CONFIG_GVIEW_AI_PASSPORT)
     weatherInit();
+#else
+    christmasInit();
+#endif
 }
 
 void mainViewOpenShop(void){
@@ -383,11 +388,32 @@ void mainViewBindKeys(void (*previous)(void),void (*next)(void)){
     setKeyFun(KM1,mainViewOpenGarden);
     setKeyFun(KM2,next);
     setKeyFun(KM3,mainViewOpenShop);
-    setKeyFun(KML,NULL);
-    setKeyFun(KMR,NULL);
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+    if(dataSaveInfo.prismMode==PRISM_MODE_ON){
+        setKeyFun(KML,previous);
+        setKeyFun(KMR,next);
+    }else
+#endif
+    {
+        setKeyFun(KML,NULL);
+        setKeyFun(KMR,NULL);
+    }
     setKeyFun(KMU1,next);     // Swipe left: next main view.
     setKeyFun(KMU3,previous); // Swipe right: previous main view.
 }
+
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+// Called after mainViewBindKeys. The input driver already exchanges BOOT and PLUS.
+void mainViewBindShowKeys(void (*left)(void),void (*right)(void),void (*burst)(void)){
+    if(dataSaveInfo.prismMode==PRISM_MODE_ON){
+        setKeyFun(KM3,left);
+        setKeyFun(KM1,right);
+    }else{
+        setKeyFun(KML,burst);
+    }
+    setKeyFun(KMR,burst);
+}
+#endif
 
 
 

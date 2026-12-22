@@ -149,6 +149,7 @@ void rendLcd(void *arg){
 #endif
         uint8_t forest = homeForestVisible();
         update();
+        imuChristmasSetActive(pageNow == PAGE_CHRISTMAS);
         wifiProcessSavedConnection();
         drawPageReturnHint();
         int64_t rendered = esp_timer_get_time();

@@ -60,6 +60,9 @@ typedef enum{
     PAGE_BGM_SET,
     PAGE_SYSTEM_SET,
     PAGE_CLOCKCOUNT_SET,
+    PAGE_FIREWORKS,
+    PAGE_WINTER,
+    PAGE_CHRISTMAS,
 }PAGE_ENUM;
 
 //公共方法

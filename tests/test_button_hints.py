@@ -42,10 +42,10 @@ stubs = r'''
 #include <stdio.h>
 #include <string.h>
 typedef uint8_t u8;
-enum { PAGE_HOME, PAGE_CALENDAR, PAGE_CLOCK, PAGE_WEATHER, PAGE_MENU,
+enum { PAGE_HOME, PAGE_CALENDAR, PAGE_FIREWORKS, PAGE_WINTER, PAGE_CHRISTMAS, PAGE_WEATHER, PAGE_MENU,
        PAGE_POWER_MENU, PAGE_WIFI_HOME, PAGE_WIFI_SAVED, PAGE_WIFI_SAVED_ONE,
        PAGE_WIFI_SCAN, PAGE_WIFI_CONNECT, PAGE_CITY, PAGE_TCLCK, PAGE_TCLCK_SET,
-       PAGE_WIFI_PW, PAGE_SOUND_SET, PAGE_SYSTEM_SET, PAGE_CLOCK_SET, PAGE_CLOCKCOUNT_SET, PAGE_BGLIGHT_SET,
+       PAGE_CLOCK, PAGE_WIFI_PW, PAGE_SOUND_SET, PAGE_SYSTEM_SET, PAGE_CLOCK_SET, PAGE_CLOCKCOUNT_SET, PAGE_BGLIGHT_SET,
        PAGE_BGLIGHT_SCHEDULE, PAGE_SHOP, PAGE_GARDENSHOP };
 enum { HEADER_TEXT_LEFT=3, HEADER_TEXT_MIDDLE=4, HEADER_TEXT_RIGHT=5 };
 enum { moveClipMaxNum=10, sleeteBGColor=1, defaultBGColor=2, wifiHomeListAll=2 };
@@ -110,6 +110,9 @@ static void input_trace_dump(int64_t now,bool boot,bool usb){
     (void)now;(void)boot;(void)usb;
 }
 #define USB_BOOT_GUARD_US 2000000
+static void christmasDrop(int x){ (void)x; }
+static void winterTouch(int x,int y){ (void)x;(void)y; }
+static void fireworksTouch(int x,int y){ (void)x;(void)y; }
 static void inputPageGesture(int a,int b,int c,int d){ (void)a;(void)b;(void)c;(void)d; }
 static void saveSystemSettingsIfDirty(void){}
 static void saveSoundSettingsIfDirty(void){}
@@ -247,10 +250,12 @@ int main(void){
     displayTransform=LCD_PRISM_HORIZONTAL; keyCheckC();
     physicalClick(GPIO_NUM_0); assert(WIFI_seleteNum==0);
     physicalClick(GPIO_NUM_4); assert(WIFI_seleteNum==19);
-    // Touch coordinates are already logical; never exchange their actions again.
+    // A contact under the prism must not produce an action on press or removal.
+    touchX=200; touchY=10; touchPresent=true; keyCheckC();assert(!keyState);
+    displayTransform=0; keyCheckC();assert(!keyState);
+    touchPresent=false;keyCheckC();assert(!keyState);
     tap(2); assert(WIFI_seleteNum==0);
     tap(0); assert(WIFI_seleteNum==19);
-    displayTransform=0; keyCheckC();
     ScaningHd=1; refreshWifiKeyHints(); expect("返回","","",3,-1);
     assert(!*longKeyText[1]);
     tap(2); assert(WIFI_seleteNum==19);
@@ -359,7 +364,7 @@ int main(void){
         levels[5]=1;keyCheckC();assert(keyState==0);
         softKeyHeaderVisible=0;
     }
-    puts("PASS: prism swaps physical side clicks, promoted actions and holds; touch stays logical; middle key unchanged");
+    puts("PASS: prism swaps physical side clicks, promoted actions and holds; covered touch is ignored; middle key unchanged");
     puts("PASS: physical middle clicks on all main views; middle hold and page-transition release suppression");
     puts("PASS: short-first physical/touch actions; Pomodoro start/pause/resume/stop/return; Wi-Fi empty/busy/boundary states; no duplicate release actions");
 }

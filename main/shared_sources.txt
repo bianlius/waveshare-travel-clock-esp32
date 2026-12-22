@@ -18,6 +18,9 @@ app main/PAGE/HOME/calendar.c
 app main/PAGE/SHOP/shop.c
 app main/PAGE/SHOP/shop_model.c
 app main/PAGE/MENU/menu.c
+app main/PAGE/fireworks.c
+app main/PAGE/winter.c
+app main/PAGE/christmas.c
 app main/PAGE/WIFI/wifiScanPage.c
 app main/PAGE/CITY/city.c
 app main/PAGE/TCLOCK/tclock.c

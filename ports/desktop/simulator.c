@@ -1,6 +1,9 @@
 /* Host services for the current firmware. UI and asset sources are compiled
  * unchanged; ESP storage is represented by separate files on this computer. */
 #include "simulator.h"
+#include "PAGE/fireworks.h"
+#include "PAGE/winter.h"
+#include "PAGE/christmas.h"
 #include "compat.h"
 #include "config.h"
 #include "rom.h"
@@ -295,8 +298,18 @@ void desktop_key(int button,int held){
 }
 void desktop_touch(int x,int y,int end_x,int end_y){
 #if !defined(CONFIG_GVIEW_AI_PASSPORT)
-    x=panel_x(x);
-    end_x=panel_x(end_x);
+    if(prism_mode) return;
+    if(pageNow==PAGE_FIREWORKS || pageNow==PAGE_WINTER || pageNow==PAGE_CHRISTMAS){
+        if(!appInputBegin()) return;
+        int dx=end_x-x,dy=end_y-y;
+        if(abs(dx)>25 && abs(dx)>2*abs(dy)) doKeyFun(dx<0?KMU1:KMU3);
+        else if(abs(dx)<=25 && abs(dy)<=25){
+            if(pageNow==PAGE_CHRISTMAS) christmasDrop(end_x);
+            else if(pageNow==PAGE_WINTER) winterTouch(end_x,end_y);
+            else fireworksTouch(end_x,end_y);
+        }
+        return;
+    }
 #endif
     backHomeTime=120;
     if(pageNow==PAGE_WIFI_PW){inputPageGesture(x,y,end_x,end_y);return;}
@@ -403,26 +416,32 @@ const char *desktop_status(void){
 void desktop_shutdown(void){save_pending();writeData();soundStopAll();}
 
 static void desktop_check_main_view_keys(void){
-    const int pages[]={PAGE_HOME,PAGE_CALENDAR,PAGE_WEATHER};
-    const int openPages[]={0,5,6};
+    const int pages[]={PAGE_HOME,PAGE_CALENDAR,PAGE_WEATHER,
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+                       PAGE_FIREWORKS,PAGE_WINTER,PAGE_CHRISTMAS,
+#endif
+    };
+    const unsigned count=sizeof(pages)/sizeof(pages[0]);
     desktop_open(0);
-    for(unsigned i=0;i<6;i++){
-        assert(pageNow==pages[i%3]);
-        desktop_key(0,1);assert(pageNow==pages[i%3]);
-        desktop_key(2,1);assert(pageNow==pages[i%3]);
-        desktop_key(1,0);assert(pageNow==pages[(i+1)%3]);
-    }
-    for(unsigned i=0;i<3;i++){
-        desktop_open(openPages[i]);
+    for(unsigned i=0;i<count;i++){
+        assert(pageNow==pages[i]);
+        desktop_key(0,1);assert(pageNow==pages[i]);
+        desktop_key(2,1);assert(pageNow==pages[i]);
         desktop_key(0,0);assert(pageNow==PAGE_SHOP);
         desktop_key(0,1);assert(pageNow==pages[i]);
         desktop_key(2,0);assert(pageNow==PAGE_GARDEN);
         desktop_key(0,1);assert(pageNow==pages[i]);
-        desktop_touch(200,110,100,110);assert(pageNow==pages[(i+1)%3]);
+        desktop_touch(200,110,100,110);assert(pageNow==pages[(i+1)%count]);
         desktop_touch(100,110,200,110);assert(pageNow==pages[i]);
         desktop_key(1,1);assert(pageNow==PAGE_POWER_MENU);
+        desktop_key(0,0);desktop_key(0,0);
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+        desktop_key(0,0);
+#endif
+        desktop_key(1,0);assert(pageNow==pages[i]);
+        desktop_key(1,0);assert(pageNow==pages[(i+1)%count]);
     }
-    puts("PASS: middle clicks cycle all three main views; side holds stay put; shop/garden return, swipes and middle hold work");
+    puts("PASS: main view cycle, side keys, child page return, swipes and power menu");
 }
 
 static void desktop_wifi_capture(void (*capture)(const char *),const char *name){

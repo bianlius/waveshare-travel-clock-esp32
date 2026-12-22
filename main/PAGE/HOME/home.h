@@ -14,6 +14,7 @@
 
 
 
+void mainViewBindShowKeys(void (*left)(void),void (*right)(void),void (*burst)(void));
 void mainViewOpenShop(void);
 void mainViewOpenGarden(void);
 void mainViewBindKeys(void (*previous)(void),void (*next)(void));
