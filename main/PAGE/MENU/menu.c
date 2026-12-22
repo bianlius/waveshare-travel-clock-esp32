@@ -241,7 +241,7 @@ static void powerMenuRefresh(void){
     snprintf(powerMenuMusicText,sizeof(powerMenuMusicText),"首页音乐：%s",
              dataSaveInfo.homeBgmSelection ? "开" : "关");
 #if !defined(CONFIG_GVIEW_AI_PASSPORT)
-    snprintf(powerMenuPrismText,sizeof(powerMenuPrismText),"分光棱镜：%s",
+    snprintf(powerMenuPrismText,sizeof(powerMenuPrismText),"棱镜模式：%s",
              dataSaveInfo.prismMode == PRISM_MODE_ON ? "开" : "关");
 #endif
     for(u8 i=0;i<POWER_MENU_COUNT;i++){

@@ -5,9 +5,11 @@
 #include "winter.h"
 #include "christmas.h"
 #include "fireworks.h"
+#include "scene_clock.h"
 #include "pageDraw.h"
 #include "HOME/home.h"
 #include "GVIEW/gview.h"
+#include "NET/RTC_Internet.h"
 #include "sound.h"
 #include "esp_timer.h"
 #include "esp_random.h"
@@ -15,8 +17,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { W = WS_UI_WIDTH, H = 240, CX = W/2, STAR = 63, TOP = STAR+14,
-       BASE = 232, NEEDLES = 950, BEADS = 150, SNOW = 22, SHELLS = 6, RAYS = 72 };
+enum { W = WS_UI_WIDTH, H = SCENE_CLOCK_TOP, CX = W/2, STAR = 16, TOP = STAR+14,
+       BASE = H-6, NEEDLES = 950, BEADS = 150, SNOW = 22, SHELLS = 6, RAYS = 72 };
 static const float tau = 6.2831853f;
 static const uint16_t palette[] = {0xfe8f,0x9f3f,0xfcb6,0x8f9a,0xc55f,0xf7df};
 
@@ -246,6 +248,7 @@ static void renderWinter(void){
     for(int i=0;i<SHELLS;i++) drawRocket(&rockets[i],now);
     drawTree(seconds);
     drawSnow(seconds);
+    sceneClockDraw(tStruct);
 }
 
 static void launchLeft(void){ winterTouch(W/4,75); }

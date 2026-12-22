@@ -80,6 +80,9 @@ static void publishChristmasMotion(int x, int y, int z, int transform){
     int tilt;
     int gesture = christmasMotionSample(horizontal, vertical, z,
                                        (uint32_t)(esp_timer_get_time()/1000), &tilt);
+    // The optical reflection cancels the LCD mirror for the viewer's steering.
+    // Reverse sled tilt separately from the directional gesture mapping.
+    if(transform == LCD_PRISM_HORIZONTAL) tilt = -tilt;
     atomic_store(&christmasTilt, tilt);
     if(gesture) atomic_store(&christmasGesture, gesture);
 }

@@ -4,6 +4,8 @@
 #include "PAGE/fireworks.h"
 #include "PAGE/winter.h"
 #include "PAGE/christmas.h"
+#include "PAGE/christmas_scene.h"
+#include "PAGE/scene_clock.h"
 #include "compat.h"
 #include "config.h"
 #include "rom.h"
@@ -414,6 +416,64 @@ const char *desktop_status(void){
     return status;
 }
 void desktop_shutdown(void){save_pending();writeData();soundStopAll();}
+
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+static void desktop_check_scene_clocks(void (*capture)(const char *)){
+    struct tm saved=*tStruct;
+    bool savedPrism=prism_mode;
+    const int times[][3]={{23,59,59},{0,0,0},{12,34,56}};
+    uint32_t footer[DESKTOP_WIDTH*(DESKTOP_HEIGHT-SCENE_CLOCK_TOP)];
+    for(int prism=0;prism<2;++prism){
+        LCD_SetPrismMode(prism!=0);
+        for(unsigned i=0;i<sizeof(times)/sizeof(times[0]);++i){
+            tStruct->tm_hour=times[i][0];tStruct->tm_min=times[i][1];tStruct->tm_sec=times[i][2];
+            keyState=0;fireworksInit();update();
+            const uint32_t *pixels=desktop_pixels()+SCENE_CLOCK_TOP*DESKTOP_WIDTH;
+            unsigned ink=0;
+            for(unsigned p=0;p<sizeof(footer)/sizeof(footer[0]);++p){
+                assert(pixels[p]==rgba(0) || pixels[p]==rgba(0xffff) || pixels[p]==rgba(0x77df));
+                ink+=pixels[p]!=rgba(0);
+            }
+            assert(ink>500);
+            memcpy(footer,pixels,sizeof(footer));
+            if(i==2) capture(prism?"fireworks-clock-prism":"fireworks-clock");
+            winterInit();
+            for(int frame=0;frame<30;++frame){
+                update();
+                assert(!memcmp(footer,desktop_pixels()+SCENE_CLOCK_TOP*DESKTOP_WIDTH,sizeof(footer)));
+            }
+            if(i==2) capture(prism?"winter-clock-prism":"winter-clock");
+            tStruct->tm_sec=(tStruct->tm_sec+1)%60;update();
+            assert(memcmp(footer,desktop_pixels()+SCENE_CLOCK_TOP*DESKTOP_WIDTH,sizeof(footer)));
+        }
+    }
+    *tStruct=saved;LCD_SetPrismMode(savedPrism);desktop_open(0);
+    puts("PASS: winter/fireworks clocks match pixel for pixel, update seconds, and remain clear of effects in normal and prism modes");
+}
+
+static void desktop_check_christmas_star(void (*capture)(const char *)){
+    bool savedPrism=prism_mode;
+    christmasInit();
+    for(int prism=0;prism<2;++prism){
+        LCD_SetPrismMode(prism!=0);
+        if(prism) christmasSceneBlizzard(1);
+        for(int frame=0;frame<30;++frame){
+            update();
+            const uint32_t *pixels=desktop_pixels();
+            int warm=0;
+            for(int y=10;y<34;++y) for(int x=108;x<132;++x){
+                uint32_t c=pixels[y*DESKTOP_WIDTH+x];
+                int red=(c>>16)&255, green=(c>>8)&255, blue=c&255;
+                if(red>65 && green>35 && red>blue+40) ++warm;
+            }
+            assert(warm>45);
+        }
+        capture(prism?"christmas-tree-star-prism":"christmas-tree-star");
+    }
+    LCD_SetPrismMode(savedPrism);desktop_open(0);
+    puts("PASS: warm treetop particles remain visible in normal and prism modes");
+}
+#endif
 
 static void desktop_check_main_view_keys(void){
     const int pages[]={PAGE_HOME,PAGE_CALENDAR,PAGE_WEATHER,
@@ -830,6 +890,10 @@ int desktop_smoke(void (*capture)(const char *)){
     itemSaveInfo.monsterIndex=26;itemSaveInfo.legacyRiderIndex=0;desktop_open(0);
     for(int i=0;i<120;i++)desktop_tick();capture("home-final");
     desktop_check_main_view_keys();
+#if !defined(CONFIG_GVIEW_AI_PASSPORT)
+    desktop_check_scene_clocks(capture);
+    desktop_check_christmas_star(capture);
+#endif
     desktop_check_page_layouts(capture);
     desktop_check_weather_cards(capture);
     desktop_check_wifi_pages(capture);
