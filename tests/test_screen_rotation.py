@@ -329,7 +329,7 @@ desktop_harness = r'''
 #define DESKTOP_HEIGHT 240
 #define WS_UI_HEADER_HEIGHT 24
 #define WS_UI_KEY_WIDTH 80
-enum { PAGE_HOME, PAGE_WEATHER, PAGE_CALENDAR, PAGE_WIFI_PW, PAGE_FIREWORKS, PAGE_WINTER, PAGE_CHRISTMAS, PAGE_OTHER };
+enum { PAGE_HOME, PAGE_WEATHER, PAGE_CALENDAR, PAGE_WIFI_PW, PAGE_FIREWORKS, PAGE_OTHER };
 enum { KMU1=10, KMU3=11, BLACK=0, BLUE=0x14df, GRAY=0x8410 };
 typedef struct { int left, top, width, height; } LCDViewport;
 static bool prism_mode;
@@ -344,8 +344,6 @@ static int backHomeTime, pageNow, softKeyHeaderVisible=1, key=-1, action=-1;
 static bool keyHeld;
 static int gesture[4];
 static bool appInputBegin(void){return true;}
-static void christmasDrop(int x){gesture[0]=x;}
-static void winterTouch(int x,int y){gesture[2]=x;gesture[3]=y;}
 static void fireworksTouch(int x,int y){gesture[0]=x;gesture[1]=y;}
 static LCDViewport LCD_GetViewport(void){ return (LCDViewport){40,0,240,240}; }
 static const uint8_t *LCD_NativeTextPixels(void){ return ink; }
@@ -382,13 +380,8 @@ int main(void){
     pageNow=PAGE_FIREWORKS;
     desktop_touch(20,50,30,60);
     assert(gesture[0]==30 && gesture[1]==60);
-    pageNow=PAGE_WINTER;
-    desktop_touch(20,50,30,60);
-    assert(gesture[2]==30 && gesture[3]==60);
     desktop_touch(200,100,20,100); assert(action==KMU1);
-    pageNow=PAGE_CHRISTMAS;
-    desktop_touch(30,50,40,60);assert(gesture[0]==40);
-    desktop_touch(20,50,160,50);assert(action==KMU3 && gesture[0]==40);
+    desktop_touch(20,50,160,50);assert(action==KMU3 && gesture[0]==30);
     pageNow=PAGE_OTHER;
     for(int x=0;x<240;++x){
         key=-1;
@@ -440,18 +433,11 @@ imu_task_harness = r'''
 typedef uint32_t TickType_t;
 #define pdMS_TO_TICKS(ms) (ms)
 static atomic_bool imu_rotation_enabled = true;
-static atomic_bool christmasActive;
-static atomic_int christmasTilt, christmasGesture;
 static jmp_buf done;
 static int step, observed=1, rotation, rotations, changed_at[2];
 void imuRotationSetEnabled(bool enabled);
 static TickType_t xTaskGetTickCount(void){ return 0; }
 static int LCD_GetRotation(void){ return rotation; }
-static int LCD_GetDisplayTransform(void){ return rotation; }
-static void christmasMotionReset(void){}
-static void publishChristmasMotion(int x,int y,int z,int transform){
-    (void)x; (void)y; (void)z; (void)transform;
-}
 static void observeShake(int x,int y,int z){ (void)x; (void)y; (void)z; }
 static void LCD_SetRotation(uint8_t value){
     assert(rotations<2);

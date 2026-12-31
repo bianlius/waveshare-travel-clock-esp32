@@ -8,7 +8,7 @@
 #include "../../rom.h"
 #include "../../power_status.h"
 #include "GVIEW/viewport.h"
-#include "../christmas.h"
+#include "../fireworks.h"
 #include "../../NET/weather_forecast.h"
 #include "../GARDEN/garden.h"
 
@@ -373,7 +373,7 @@ static void KeyDownM3(void){
 #if defined(CONFIG_GVIEW_AI_PASSPORT)
     weatherInit();
 #else
-    christmasInit();
+    fireworksInit();
 #endif
 }
 

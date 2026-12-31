@@ -11,7 +11,6 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT / "tools"))
 from project_sources import shared_sources
-from fetch_christmas_scene import fetch_scene, SOURCES as CHRISTMAS_SOURCES
 PORT = ROOT / "ports/desktop"
 PASSPORT = "--passport" in sys.argv
 BOARD = ROOT / "ports/ai-passport"
@@ -63,16 +62,11 @@ if PASSPORT:
     flags += ["-DCONFIG_GVIEW_AI_PASSPORT=1", "-I"+str(BOARD / "include")]
 else:
     flags += ["-I"+str(ROOT / "ports/waveshare/include")]
-    christmas_source_dir = fetch_scene()
-    sources.append(ROOT / "main/PAGE/christmas_scene.cpp")
-    sources.extend(christmas_source_dir / name for name in CHRISTMAS_SOURCES)
-    flags.append("-I" + str(christmas_source_dir))
-cxx = os.environ.get("CXX", "clang++")
 sanitizers = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if os.environ.get("GVIEW_ASAN") == "1" else []
 def compile_source(item):
     index, path = item
     obj = BUILD / f"part-{index}.o"
-    command = [cxx, "-std=c++17", *flags[1:]] if path.suffix == ".cpp" else [compiler, *flags]
+    command = [compiler, *flags]
     result = subprocess.run([*command, *sanitizers, "-c", str(path), "-o", str(obj)],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     return str(obj), result
@@ -90,7 +84,7 @@ subprocess.run([compiler, "-fobjc-arc", "-O1", "-g", *sanitizers,
                 *( ["-DCONFIG_GVIEW_AI_PASSPORT=1"] if PASSPORT else []), "-c", str(PORT / "main.m"),
                 "-o", str(main)], check=True)
 binary = APP / "Contents/MacOS/GVIEW-Simulator"
-subprocess.run([compiler if PASSPORT else cxx, *sanitizers, *objects, str(main), "-framework", "Cocoa",
+subprocess.run([compiler, *sanitizers, *objects, str(main), "-framework", "Cocoa",
                 "-framework", "AVFoundation", "-lm", "-o", str(binary)], check=True)
 with (APP / "Contents/Info.plist").open("wb") as f:
     plistlib.dump({"CFBundleExecutable": "GVIEW-Simulator", "CFBundleIdentifier": "cn.gview.travel.passport.simulator" if PASSPORT else "cn.gview.travel.simulator",

@@ -42,7 +42,7 @@ stubs = r'''
 #include <stdio.h>
 #include <string.h>
 typedef uint8_t u8;
-enum { PAGE_HOME, PAGE_CALENDAR, PAGE_FIREWORKS, PAGE_WINTER, PAGE_CHRISTMAS, PAGE_WEATHER, PAGE_MENU,
+enum { PAGE_HOME, PAGE_CALENDAR, PAGE_FIREWORKS, PAGE_WEATHER, PAGE_MENU,
        PAGE_POWER_MENU, PAGE_WIFI_HOME, PAGE_WIFI_SAVED, PAGE_WIFI_SAVED_ONE,
        PAGE_WIFI_SCAN, PAGE_WIFI_CONNECT, PAGE_CITY, PAGE_TCLCK, PAGE_TCLCK_SET,
        PAGE_CLOCK, PAGE_WIFI_PW, PAGE_SOUND_SET, PAGE_SYSTEM_SET, PAGE_CLOCK_SET, PAGE_CLOCKCOUNT_SET, PAGE_BGLIGHT_SET,
@@ -75,7 +75,8 @@ static void TClocktart(u8 reset){
 }
 static void TClockPaush(void){ showTClockTitle(); tomatoPagePaushFlag=1; entered=12; }
 static void renderMenuInit(void){ entered=13; }
-static void writeData(void){}
+static int saves;
+static void writeData(void){ ++saves; }
 static void tomatoPageInit(void){ entered=14; }
 static void KeyDownML(void){ entered=7; }
 #define BLACK 0x0000
@@ -87,11 +88,32 @@ static uint8_t LCD_NativeTextDraw(const char *text,int16_t x,int16_t y,uint16_t 
 }
 #define KEY_COUNT 5
 #define GPIO_NUM_0 0
+#define GPIO_NUM_2 2
 #define GPIO_NUM_4 4
 #define GPIO_NUM_5 5
 static uint16_t KEY0Temp,KEY1Temp,KEY2Temp,KEY3Temp,KEY4Temp;
 static int shutting_down,keyState,keySureTime=2,backHomeTime,aClockTimes;
 static int levels[6]={1,1,1,1,1,1};
+static int notices, sleeping, wakeReady, backLightNum=4, brightness=4;
+#define ESP_ERROR_CHECK(expr) assert((expr)==0)
+#define pdMS_TO_TICKS(ms) (ms)
+static void showTips(const char *text,float duration){
+    assert(!strcmp(text,"POWER OFF") && duration==0);
+    ++notices;
+}
+static void vTaskDelay(int ticks){ (void)ticks; }
+static void updateBackLight(int value){ brightness=value; }
+static int esp_sleep_enable_ext0_wakeup(int pin,int level){
+    assert(pin==GPIO_NUM_5 && level==0 && levels[pin] && brightness==0);
+    wakeReady=1;
+    return 0;
+}
+static int gpio_set_level(int pin,int level){
+    assert(wakeReady && pin==GPIO_NUM_2 && level==0);
+    levels[pin]=level;
+    return 0;
+}
+static void esp_deep_sleep_start(void){ assert(!levels[GPIO_NUM_2]); ++sleeping; }
 static int64_t fakeTime=1000000;
 static bool usbConnected;
 static bool touchPresent;
@@ -110,8 +132,6 @@ static void input_trace_dump(int64_t now,bool boot,bool usb){
     (void)now;(void)boot;(void)usb;
 }
 #define USB_BOOT_GUARD_US 2000000
-static void christmasDrop(int x){ (void)x; }
-static void winterTouch(int x,int y){ (void)x;(void)y; }
 static void fireworksTouch(int x,int y){ (void)x;(void)y; }
 static void inputPageGesture(int a,int b,int c,int d){ (void)a;(void)b;(void)c;(void)d; }
 static void saveSystemSettingsIfDirty(void){}
@@ -158,6 +178,8 @@ production = "\n".join([
     function(app_input, "bool appInputBegin("),
     function(adc, "static int touch_key_at("),
     function(adc, "static int content_gesture_key("),
+    function(adc, "static void finishPowerOff("),
+    function(adc, "void requestPowerOff("),
     function(adc, "void keyCheckC("),
     function(wifi, "static void refreshWifiKeyHints("),
     function(wifi, "static void updateScanSelection("),
@@ -364,6 +386,14 @@ int main(void){
         levels[5]=1;keyCheckC();assert(keyState==0);
         softKeyHeaderVisible=0;
     }
+    int before=saves;
+    requestPowerOff();
+    requestPowerOff();
+    assert(notices==1 && shutting_down && levels[GPIO_NUM_2] && !sleeping);
+    keyState=1;
+    keyCheckC();
+    assert(!keyState && saves==before+1 && sleeping==1);
+    puts("PASS: next frame saves, fades, releases battery power and sleeps without allocating a task");
     puts("PASS: prism swaps physical side clicks, promoted actions and holds; covered touch is ignored; middle key unchanged");
     puts("PASS: physical middle clicks on all main views; middle hold and page-transition release suppression");
     puts("PASS: short-first physical/touch actions; Pomodoro start/pause/resume/stop/return; Wi-Fi empty/busy/boundary states; no duplicate release actions");

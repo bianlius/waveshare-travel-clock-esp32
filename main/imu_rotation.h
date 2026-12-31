@@ -9,9 +9,6 @@
 // or moving too much to choose a reliable upright edge.
 int imuRotationFromAcceleration(int16_t x, int16_t y, int16_t z);
 unsigned imuShakeCount(void);
-void imuChristmasSetActive(bool active);
-int imuChristmasTilt(void);
-int imuChristmasTakeGesture(void);
 void imuRotationSetEnabled(bool enabled);
 void imuRotationStart(i2c_master_bus_handle_t bus);
 

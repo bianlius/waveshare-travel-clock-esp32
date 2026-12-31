@@ -1,7 +1,5 @@
 #include "app_input.h"
 #include "PAGE/fireworks.h"
-#include "PAGE/winter.h"
-#include "PAGE/christmas.h"
 #include "PAGE/INPUTTXT/inputtxt.h"
 #include "sdkconfig.h"
 #include <stdio.h>
@@ -87,7 +85,9 @@ static void input_trace_dump(int64_t now_us, bool boot_low, bool usb_connected)
     }
 }
 
-static void shutdown_task(void *arg)
+// Run on the render task after the notice frame has been submitted. Creating
+// a new task here can fail when internal RAM is low, leaving the UI active.
+static void finishPowerOff(void)
 {
     vTaskDelay(pdMS_TO_TICKS(350));
     writeData();
@@ -97,7 +97,7 @@ static void shutdown_task(void *arg)
     }
     while (!gpio_get_level(GPIO_NUM_5)) vTaskDelay(pdMS_TO_TICKS(20));
     ESP_ERROR_CHECK(esp_sleep_enable_ext0_wakeup(GPIO_NUM_5, 0));
-    gpio_set_level(GPIO_NUM_2, 0);
+    ESP_ERROR_CHECK(gpio_set_level(GPIO_NUM_2, 0));
     esp_deep_sleep_start();
 }
 
@@ -106,8 +106,6 @@ void requestPowerOff(void)
     if (shutting_down) return;
     shutting_down = true;
     showTips("POWER OFF", 0);
-    if (xTaskCreate(shutdown_task, "power_off", 4096, NULL, 5, NULL) != pdPASS)
-        shutting_down = false;
 }
 
 uint16_t KEY0Temp, KEY1Temp, KEY2Temp, KEY3Temp, KEY4Temp;
@@ -135,7 +133,7 @@ static int touch_key_at(int x,int y)
 {
     if(x<0 || x>=WS_UI_WIDTH || y<0) return -1;
     const bool main_view=pageNow==PAGE_HOME || pageNow==PAGE_CALENDAR ||
-                         pageNow==PAGE_WEATHER || pageNow==PAGE_FIREWORKS || pageNow==PAGE_WINTER || pageNow==PAGE_CHRISTMAS;
+                         pageNow==PAGE_WEATHER || pageNow==PAGE_FIREWORKS;
     if(main_view) return -1;
     const int headerY=stage.movieclipArr[moveClipMaxNum-1].y;
     if(softKeyHeaderVisible && y>=headerY && y<headerY+WS_UI_HEADER_HEIGHT){
@@ -151,7 +149,7 @@ static int content_gesture_key(int sx, int sy, int ex, int ey)
     const int dx = ex - sx;
     const int dy = ey - sy;
     const bool main_view = pageNow == PAGE_HOME || pageNow == PAGE_CALENDAR ||
-                           pageNow == PAGE_WEATHER || pageNow == PAGE_FIREWORKS || pageNow == PAGE_WINTER || pageNow == PAGE_CHRISTMAS;
+                           pageNow == PAGE_WEATHER || pageNow == PAGE_FIREWORKS;
     const int headerY=stage.movieclipArr[moveClipMaxNum-1].y;
     if(!main_view && softKeyHeaderVisible && sy>=headerY && sy<headerY+WS_UI_HEADER_HEIGHT)
         return -1; // Empty header cells must not become a generic confirm tap.
@@ -190,7 +188,11 @@ void keyCheckC(void)
     int x = 0, y = 0, gesture_key = -1;
     bool power_click = false;
     int left_action = -1, right_action = -1;
-    if (shutting_down) { keyState = 0; return; }
+    if (shutting_down) {
+        keyState = 0;
+        finishPowerOff();
+        return;
+    }
     const uint8_t rotation = LCD_GetDisplayTransform();
     // The prism covers the panel. Discard any contact across mode changes.
     const bool touching = rotation != LCD_PRISM_HORIZONTAL && touch_point(&x, &y);
@@ -218,11 +220,9 @@ void keyCheckC(void)
                 inputPageGesture(start_x,start_y,last_x,last_y);
             else {
                 gesture_key=content_gesture_key(start_x,start_y,last_x,last_y);
-                if((pageNow==PAGE_FIREWORKS || pageNow==PAGE_WINTER || pageNow==PAGE_CHRISTMAS) &&
+                if(pageNow==PAGE_FIREWORKS &&
                    abs(last_x-start_x)<=25 && abs(last_y-start_y)<=25 && appInputBegin()){
-                    if(pageNow==PAGE_CHRISTMAS) christmasDrop(last_x);
-                    else if(pageNow==PAGE_WINTER) winterTouch(last_x,last_y);
-                    else fireworksTouch(last_x,last_y);
+                    fireworksTouch(last_x,last_y);
                 }
             }
         }
@@ -233,7 +233,7 @@ void keyCheckC(void)
     /* Short actions occur on release; long actions occur at the threshold. */
     const int64_t now = esp_timer_get_time();
     const bool main_view = pageNow == PAGE_HOME || pageNow == PAGE_CALENDAR ||
-                           pageNow == PAGE_WEATHER || pageNow == PAGE_FIREWORKS || pageNow == PAGE_WINTER || pageNow == PAGE_CHRISTMAS;
+                           pageNow == PAGE_WEATHER || pageNow == PAGE_FIREWORKS;
     const bool left_down = !gpio_get_level(GPIO_NUM_0);
     const bool right_down = !gpio_get_level(GPIO_NUM_4);
     const bool usb_connected = usb_serial_jtag_is_connected();

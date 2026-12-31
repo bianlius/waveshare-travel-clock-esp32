@@ -2,7 +2,6 @@
 #include "sdkconfig.h"
 #if !defined(CONFIG_GVIEW_AI_PASSPORT)
 #include "fireworks.h"
-#include "winter.h"
 #include "scene_clock.h"
 #include "pageDraw.h"
 #include "HOME/home.h"
@@ -190,7 +189,7 @@ void fireworksInit(void){
     int64_t now=nowMs();
     launch(now-ASCENT-240,WIDTH/2,78);
     nextLaunch=now+220;
-    mainViewBindKeys(weatherInit,winterInit);
+    mainViewBindKeys(weatherInit,renderHomeInit);
     mainViewBindShowKeys(launchLeft,launchRight,burst);
 }
 #endif

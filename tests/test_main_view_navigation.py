@@ -30,8 +30,6 @@ harness = r'''
 #include <stdlib.h>
 #include <stdio.h>
 #define PAGE_FIREWORKS 9
-#define PAGE_WINTER 10
-#define PAGE_CHRISTMAS 11
 #define PAGE_HOME 1
 #define PAGE_CALENDAR 2
 #define PAGE_CLOCK 3
@@ -51,7 +49,7 @@ static int pageReturnHintVisible(void){return 0;}
 '''
 scenarios = r'''
 int main(void){
-    const int pages[]={PAGE_HOME,PAGE_CALENDAR,PAGE_WEATHER,PAGE_FIREWORKS,PAGE_WINTER,PAGE_CHRISTMAS};
+    const int pages[]={PAGE_HOME,PAGE_CALENDAR,PAGE_WEATHER,PAGE_FIREWORKS};
     for(unsigned i=0;i<sizeof(pages)/sizeof(pages[0]);i++){
         pageNow=pages[i];
         assert(content_gesture_key(180,110,70,115)==MAIN_SWIPE_NEXT);
@@ -147,9 +145,7 @@ print("PASS: home, calendar and weather use the same middle-click navigation bin
 calendar = (ROOT / "main/PAGE/HOME/calendar.c").read_bytes().decode("gb18030")
 weather = (ROOT / "main/PAGE/WEATHER/weather.c").read_bytes().decode("gb18030")
 runtime = (ROOT / "main/app_runtime.c").read_bytes().decode("gb18030")
-assert "mainViewBindKeys(weatherInit,winterInit);" in (ROOT / "main/PAGE/fireworks.c").read_text()
-assert "mainViewBindKeys(fireworksInit,christmasInit);" in (ROOT / "main/PAGE/winter.c").read_text()
-assert "mainViewBindKeys(winterInit,renderHomeInit);" in (ROOT / "main/PAGE/christmas.c").read_text()
+assert "mainViewBindKeys(weatherInit,renderHomeInit);" in (ROOT / "main/PAGE/fireworks.c").read_text()
 callbacks = []
 for source, prefix in ((home, "home"), (calendar, "calendar"), (weather, "weather")):
     for key, direction in (("KeyDownM1", "next"), ("KeyDownM3", "previous")):
@@ -159,9 +155,7 @@ for source, prefix in ((home, "home"), (calendar, "calendar"), (weather, "weathe
 route_harness = r'''
 #include <assert.h>
 #include <stdio.h>
-enum { HOME, CALENDAR, WEATHER, FIREWORKS, WINTER, CHRISTMAS };
-static void christmasInit(void);
-static void winterInit(void);
+enum { HOME, CALENDAR, WEATHER, FIREWORKS };
 static void fireworksInit(void);
 static unsigned homeState, page;
 static void renderHomeInit(void);
@@ -173,21 +167,22 @@ static void renderHomeInit(void){page=HOME;homeState=0;}
 static void renderCalendarInit(void){page=CALENDAR;homeState=3;}
 static void weatherInit(void){page=WEATHER;homeState=1;}
 static void fireworksInit(void){page=FIREWORKS;homeState=4;}
-static void winterInit(void){page=WINTER;homeState=5;}
-static void christmasInit(void){page=CHRISTMAS;homeState=6;}
 int main(void){
-    void (*next[])(void)={home_next,calendar_next,weather_next,winterInit,christmasInit,renderHomeInit};
-    void (*previous[])(void)={home_previous,calendar_previous,weather_previous,weatherInit,fireworksInit,winterInit};
+    void (*next[])(void)={home_next,calendar_next,weather_next,renderHomeInit};
+    void (*previous[])(void)={home_previous,calendar_previous,weather_previous,weatherInit};
     renderHomeInit();
-    for(unsigned i=0;i<18;i++){
-        next[page]();assert(page==(i+1)%6);
+    for(unsigned i=0;i<12;i++){
+        next[page]();assert(page==(i+1)%4);
         unsigned selected=page;page=99;backToHomePage();assert(page==selected);
     }
-    for(unsigned i=0;i<18;i++){
-        previous[page]();assert(page==(5-i%6));
+    for(unsigned i=0;i<12;i++){
+        previous[page]();assert(page==(3-i%4));
     }
-    homeState=2;backToHomePage();assert(page==HOME && homeState==0);
-    puts("PASS: home/calendar/weather/fireworks/winter/Christmas cycle both ways; return restores selection; retired mode falls back to home");
+    for(unsigned i=2;i<=6;i++){
+        if(i==3 || i==4) continue;
+        homeState=i;backToHomePage();assert(page==HOME && homeState==0);
+    }
+    puts("PASS: home/calendar/weather/fireworks cycle both ways; return restores selection; retired mode falls back to home");
 }
 '''
 with tempfile.TemporaryDirectory(prefix="gview-main-routes-") as directory:
